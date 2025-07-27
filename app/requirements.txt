@@ -5,4 +5,7 @@ requests==2.32.3
 stanza==1.10.1
 spacy==3.8.6
 gensim==4.3.3
+sqlmodel==0.0.24
+pydantic-settings>=2.0
 uvicorn[standard]
+passlib[bcrypt]

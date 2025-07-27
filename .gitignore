@@ -1,5 +1,33 @@
-/app/__pycache__/
+# Кеш
+**/__pycache__/
+*.pyc
+*.pyo
+.qodo/
+
+# Секреты
 .env
-/postgres_data
-/rabbitmq_data
-/app/gensim_data/
+
+# Docker volumes
+postgres_data/
+rabbitmq_data/
+
+# Системные и IDE файлы
+.vscode/
+.idea/
+.DS_Store
+.ipynb_checkpoints/
+
+# pyenv / virtualenv
+.venv/
+env/
+venv/
+
+# Проверки и логи
+.mypy_cache/
+.pytest_cache/
+*.log
+
+# Установленные модели
+app/gensim_data/
+app/stanza_data/
+app/nltk_data/

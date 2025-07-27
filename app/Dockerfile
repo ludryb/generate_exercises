@@ -2,7 +2,7 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
-COPY ./requirements.txt /app/
+COPY requirements.txt /app/
 
 ENV GENSIM_DATA_DIR=/app/gensim_data
 ENV STANZA_DATA_DIR=/app/stanza_data
@@ -23,8 +23,7 @@ RUN pip install gensim
 RUN python -m spacy download en_core_web_trf
 # stanza.download('en')
 RUN pip install stanza
-RUN python -c "import os; os.environ['STANZA_RESOURCES_DIR'] = \
-os.getenv('STANZA_DATA_DIR'); import stanza; stanza.download('en')"
+RUN STANZA_RESOURCES_DIR=/app/stanza_data python -c "import stanza; stanza.download('en')"
 # nltk.download('wordnet')
 RUN python -m nltk.downloader -d $NLTK_DATA_DIR wordnet
 # api.load('glove-wiki-gigaword-100')
@@ -35,4 +34,4 @@ EXPOSE 8080
 
 COPY ./ /app
 
-CMD ["uvicorn", "views:app", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
