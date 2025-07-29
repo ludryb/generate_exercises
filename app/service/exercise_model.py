@@ -2,8 +2,29 @@ import random
 import string
 import requests
 from nltk.corpus import wordnet
-from service.loader import nlp, word2vec, stanza_pipe
+# from service.loader import nlp, word2vec, stanza_pipe
 
+
+import os
+import stanza, en_core_web_trf, nltk.data
+import gensim.downloader as api
+
+
+os.environ['GENSIM_DATA_DIR'] = '/app/gensim_data'
+stanza_path = os.environ.get('STANZA_RESOURCES_DIR', '/app/stanza_data')
+
+try:
+    nltk.data.find('corpora/wordnet')
+except LookupError:
+    nltk.download('wordnet')
+
+if not os.path.exists(os.path.join(stanza_path, 'en')):
+    os.environ['STANZA_RESOURCES_DIR'] = stanza_path
+    stanza.download('en')
+
+nlp = en_core_web_trf.load()
+word2vec = api.load('glove-wiki-gigaword-100')
+stanza_pipe = stanza.Pipeline(processors='tokenize', lang='en')
 
 class Model:
     def __init__(self, text) -> None:
@@ -61,6 +82,8 @@ class Model:
     def generate_exercise_2(self) -> str:
         doc = self.nlp(self.txt)
         verbs = [token for token in doc if token.pos_ == 'VERB']
+        if not verbs:
+            raise ValueError("Нет глаголов в тексте для генерации упражнения.")
         verb = random.choice(verbs)
         options = self.generate_wrong_words(verb.text)
         sentence = self.get_sentence_with_gap(self.txt, verb.text)
@@ -114,7 +137,9 @@ class Model:
 
     def generate_exercise_4(self) -> str:
         doc = self.nlp(self.txt)
-        sentences = [sent for sent in doc.sents if sent.text.endswith('?')]
+        sentences = [sent for sent in doc.sents if sent.text.strip().endswith('?')]
+        if not sentences:
+            raise ValueError("В тексте нет вопросительных предложений для упражнения 4.")
         question = random.choice(sentences)
         words = question.text.split()
         random.shuffle(words)
@@ -122,3 +147,48 @@ class Model:
         return (f"Rearrange the sentence: {sentence} |"
                 f"Answer: {question.text}")
 
+
+text = """
+Once upon a time there was a sweet little girl. Everyone who saw 
+her liked her, but most of all her grandmother, who did not know 
+what to give the child next. Once she gave her a little cap made 
+of red velvet. Because it suited her so well, and she wanted to 
+wear it all the time, she came to be known as Little Red Cap.
+One day her mother said to her, "Come Little Red Cap. Here is 
+a piece of cake and a bottle of wine. Take them to your grandmother. 
+She is sick and weak, and they will do her well. Mind your manners 
+and give her my greetings. Behave yourself on the way, and do not 
+leave the path, or you might fall down and break the glass, and 
+then there will be nothing for your sick grandmother.
+Do you think you can do that?"
+"""
+
+def main():
+    model = Model(text)
+
+    print("\n=== Упражнение 1 ===")
+    try:
+        print(model.generate_exercise_1())
+    except Exception as e:
+        print("Ошибка:", e)
+
+    print("\n=== Упражнение 2 ===")
+    try:
+        print(model.generate_exercise_2())
+    except Exception as e:
+        print("Ошибка:", e)
+
+    print("\n=== Упражнение 3 ===")
+    try:
+        print(model.generate_exercise_3())
+    except Exception as e:
+        print("Ошибка:", e)
+
+    print("\n=== Упражнение 4 ===")
+    try:
+        print(model.generate_exercise_4())
+    except Exception as e:
+        print("Ошибка:", e)
+
+if __name__ == "__main__":
+    main()

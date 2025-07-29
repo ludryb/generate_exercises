@@ -260,9 +260,6 @@ class Balance:
     def deposit(user_id: int, amount: int, 
                 role: str, session: Session) -> 'str | ValueError':
 
-        if role != "client":
-            raise ValueError("Пополнение доступно только клиентам")
-
         if amount <= 0:
             raise ValueError("Сумма должна быть положительной")
         
