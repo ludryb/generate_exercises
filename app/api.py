@@ -23,13 +23,13 @@ def get_current_user(session: Session = Depends(get_session)) -> BaseUser:
 
 # Самая главная ручка генерации упражнений
 @app.post('/generate_exercises/')
-async def exercises(file: UploadFile,
+def exercises(file: UploadFile,
                     session: Session = Depends(get_session),
                     user: BaseUser = Depends(get_current_user)) -> dict:
     if file.content_type != 'text/plain':
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Файл должен быть в формате .txt")
-    text = (await file.read()).decode('utf-8').strip()
+    text = (file.read()).decode('utf-8').strip()
     if not text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Файл пустой или содержит только пробелы")

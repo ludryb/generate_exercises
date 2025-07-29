@@ -11,12 +11,14 @@ engine = None
 
 def get_engine():
     global engine
+    assert DB_PORT is not None, "DB_PORT is None — проверь .env"
     if not engine:
         engine = create_engine(
             url=get_settings().db_url, echo=True,
             pool_size=5, max_overflow=10
         )
     return engine
+
 def get_session():
     with Session(get_engine()) as session:
         yield session
