@@ -74,7 +74,7 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pd_data:/var/lib/postgresql/data
+      - db_data:/var/lib/postgresql/data
     networks:
       - app-network
     healthcheck:
@@ -90,5 +90,5 @@ networks:
     driver: bridge
 
 volumes:
-  pd_data:
+  db_data:
   rabbit_data:
