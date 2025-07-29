@@ -61,7 +61,7 @@ services:
       timeout: 10s
       retries: 5
 
-  db:
+  postgres:
     image: postgres:15.13-alpine
     container_name: gen_ex_postgres
     restart: unless-stopped

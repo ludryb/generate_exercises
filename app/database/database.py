@@ -3,15 +3,13 @@
 """
 
 from sqlmodel import SQLModel, create_engine, Session, select
-from contextlib import contextmanager
-from .config import get_settings
+from database.config import get_settings
 
 
 engine = None
 
 def get_engine():
     global engine
-    assert DB_PORT is not None, "DB_PORT is None — проверь .env"
     if not engine:
         engine = create_engine(
             url=get_settings().db_url, echo=True,
@@ -27,6 +25,7 @@ def create_db_and_tables():
     SQLModel.metadata.create_all(get_engine())
     print("Tables created")
 
+
 def drop_db_and_tables():
     SQLModel.metadata.drop_all(get_engine())
     print("Tables dropped")
@@ -34,16 +33,106 @@ def drop_db_and_tables():
 def populate_demo_data():
     from models.models import BaseUser
     with Session(get_engine()) as session:
-        if not session.exec(select(BaseUser)).first():
-            demo_user = BaseUser(
-                name="demo",
-                email="demo@example.com",
-                password="demo123"
-            )
-            session.add(demo_user)
-            session.commit()
-            print("Demo user added")
+        try:
+            if not session.exec(select(BaseUser)).first():
+                demo_user = BaseUser(
+                    name="demo",
+                    email="demo@example.com",
+                    password="demo123",
+                    role="client"
+                )
+                session.add(demo_user)
+                session.commit()
+                print("Demo user added")
+        except Exception as e:
+            print(f"Ошибка при добавлении демо-пользователя: {e}")
+
 
 def init_db():
+    from models.models import BaseUser, Exercise, Transaction
+    from service.business import Client, UserManager, Admin
+
     create_db_and_tables()
+    print('+++New tables created')
+
+
     populate_demo_data()
+    print('+++Demo user added without hashed password')
+
+    with Session(get_engine()) as session:
+
+        mng = UserManager()
+        try: 
+            client = mng.register("Clint Barton", "hawkeye@avengers.com", 
+                                "tesseraсt2012", "client", session)
+            print("+++Client created")    
+        except Exception as e:
+            client = Client(session.exec(select(BaseUser).where(BaseUser.role == "client")).first())
+            print(f"Error: {e}")
+            print("============Does not create client============")
+            print(f"Client already exists: {client}")
+
+        try:
+            admin = mng.register("Tony Stark", "ironman@avengers.com", 
+                                "tesseraсt2012", "admin", session)
+            print("+++Admin created")
+        except Exception as e:
+            admin = Admin(session.exec(select(BaseUser).where(BaseUser.role == "admin")).first())
+            print(f"Error: {e}")
+        print("============Does not create admin============")
+
+        try:
+            client.add_credits(42, session)
+            print("+++Client credits added")
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Does not add credits============")
+            
+
+        try:
+            client.view_balance(session)
+            print("+++Client balance checked")
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Does not check balance============")
+        
+        
+        try:
+            exercises = client.get_exercises("""
+            Once upon a time there was a sweet little girl. Everyone who saw 
+            her liked her, but most of all her grandmother, who did not know 
+            what to give the child next. Once she gave her a little cap made 
+            of red velvet. Because it suited her so well, and she wanted to 
+            wear it all the time, she came to be known as Little Red Cap.
+            One day her mother said to her, "Come Little Red Cap. Here is 
+            a piece of cake and a bottle of wine. Take them to your grandmother. 
+            She is sick and weak, and they will do her well. Mind your manners 
+            and give her my greetings. Behave yourself on the way, and do not 
+            leave the path, or you might fall down and break the glass, and 
+            then there will be nothing for your sick grandmother.Do you think 
+                                             you can do that?""", session)
+            print(f"+++Exercises generated: {len(exercises)}, balance now:", client.view_balance(session))
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Does not generate exercises============")
+        
+        try:
+            admin.admin_deposit(client.user.id, 33, session)
+            print("+++Admin added deposit to client")
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Does not add deposit to client============")
+        
+        try:
+            admin.view_client_transactions(client.user.id, session)
+            print("+++Admin checked client transactions")
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Admin does not check client transactions============")
+
+        try:
+            client.view_exercise_history(session)
+            print("+++Client checked exercise history")
+        except Exception as e:
+            print(f"Error: {e}")
+            print("============Does not check exercise history============")

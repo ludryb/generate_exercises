@@ -9,23 +9,32 @@ from typing import Optional
 
 class Settings(BaseSettings):
 
-    DB_HOST: Optional[str] = None
-    DB_PORT: Optional[str] = None
-    DB_NAME: Optional[str] = None
-    DB_USER: Optional[str] = None
-    DB_PASS: Optional[str] = None
+    POSTGRES_HOST: Optional[str] = None
+    POSTGRES_PORT: Optional[str] = None
+    POSTGRES_DB: Optional[str] = None 
+    POSTGRES_USER: Optional[str] = None
+    POSTGRES_PASS: Optional[str] = None
 
     @property
-    def db_url_async(self) -> str:
-        return f"postgresql+asyncpg://{self.DB_USER}:{self.DB_PASS}@"\
-        f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
-    
-    @property
     def db_url(self) -> str:
-        return f"postgresql+psycopg2://{self.DB_USER}:{self.DB_PASS}@"\
-        f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+        if self.POSTGRES_USER is None:
+            raise ValueError("Пользователь БД не указан")
+        if self.POSTGRES_PASS is None:
+            raise ValueError("Пароль БД не указан")
+        if self.POSTGRES_HOST is None:
+            raise ValueError("Хост БД не указан")
+        if self.POSTGRES_PORT is None:
+            raise ValueError("Порт БД не указан")
+        if self.POSTGRES_DB is None:
+            raise ValueError("Имя БД не указано")
+        return f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASS}@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # @property
+    # def db_url(self) -> str:
+    #     return f"postgresql+psycopg2://{self.DB_USER}:{self.DB_PASS}@"\
+    #     f"{self.DB_HOST}:{self.DB_PORT}/{self.DB_NAME}"
+    
+    # model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 @lru_cache
 def get_settings() -> Settings:

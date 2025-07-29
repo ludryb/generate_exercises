@@ -32,4 +32,4 @@ class Exercise(SQLModel, table=True):
     user_id: int = Field(foreign_key="baseuser.id")
     task_type: str
     content: str
-    timestamp: datetime
+    created_at: datetime

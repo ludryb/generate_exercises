@@ -16,20 +16,26 @@ def health():
 
 # Заглушка
 def get_current_user(session: Session = Depends(get_session)) -> BaseUser:
-    user = session.exec(select(BaseUser).where(BaseUser.role == "client")).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+    users = session.exec(select(BaseUser).where(BaseUser.role == "client")).all()
+    for u in users:
+        txs = session.exec(select(Transaction).where(Transaction.user_id == u.id)).all()
+        balance = sum(t.amount if t.type == "deposit" else -t.amount for t in txs)
+        if balance > 10:
+            user = u
+            break
+    else:
+        raise HTTPException(status_code=404, detail="Нет клиента с балансом > 10")
     return user
 
 # Самая главная ручка генерации упражнений
 @app.post('/generate_exercises/')
-def exercises(file: UploadFile,
+async def exercises(file: UploadFile,
                     session: Session = Depends(get_session),
                     user: BaseUser = Depends(get_current_user)) -> dict:
     if file.content_type != 'text/plain':
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Файл должен быть в формате .txt")
-    text = (file.read()).decode('utf-8').strip()
+    text = (await file.read()).decode('utf-8').strip()
     if not text:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail="Файл пустой или содержит только пробелы")
@@ -104,3 +110,9 @@ def all_transactions(client_id: int,
                             detail="Только админ может просматривать историю")
     admin = Admin(user=user)
     return admin.view_client_transactions(client_id, session)
+
+
+@app.post('/init_db')
+def init_db():
+    from database.database import init_db
+    print(init_db())
