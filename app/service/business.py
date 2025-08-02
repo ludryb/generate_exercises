@@ -12,6 +12,7 @@ import json
 from service.security import hash_password, verify_password
 from models.models import BaseUser, Transaction, Action, Exercise
 from service.exercise_model import Model
+from auth.jwt import create_access_token
 
 
 class ExerciseGenerator:
@@ -173,7 +174,13 @@ class UserManager:
         user = session.exec(select(BaseUser).where(BaseUser.email == email)).first()
         return user
     
-    def register(self, name: str, email: str, password: str, role: str, session: Session) -> Union[Client, Admin]:
+    def register(self, 
+                 name: str, 
+                 email: str, 
+                 password: str, 
+                 phone_number: str,
+                 role: str, 
+                 session: Session) -> Union[Client, Admin]:
         if self._find_user_by_email(email, session):
             raise ValueError(f"Пользователь с email {email} уже существует")
         
@@ -181,7 +188,12 @@ class UserManager:
             raise ValueError("Недопустимая роль")
 
         hashed_pw = hash_password(password)
-        user = BaseUser(name=name, email=email, password=hashed_pw, role=role)
+        user = BaseUser(name=name, 
+                        email=email, 
+                        password=hashed_pw, 
+                        phone_number=phone_number,
+                        role=role, 
+                        )
         session.add(user)
         session.commit()
         session.refresh(user)
@@ -212,12 +224,14 @@ class UserManager:
         return user_obj
         
 
-    def login(self, email: str, password: str, session: Session) -> BaseUser:
+    def login(self, email: str, password: str, session: Session) -> dict:
         user = self._find_user_by_email(email, session)
         if not user:
             raise ValueError('Неверный email')
-        if not verify_password(password, user.password):
+        if not verify_password(password, user.password or ''):
             raise ValueError('Неверный пароль')
+
+        token = create_access_token({'sub': user.id})
 
         action = Action(
             user_id=user.id,
@@ -229,7 +243,35 @@ class UserManager:
         )
         session.add(action)
         session.commit()
-        return user
+        return {
+            "access_token": token,
+            "token_type": 'bearer',
+            "user": user
+        }
+    
+    def login_by_phone(self, phone_number: str, session: Session) -> dict:
+        user = session.exec(select(BaseUser).where(BaseUser.phone_number == phone_number)).first()
+        if not user:
+            raise ValueError("Пользователь с таким номером не найден")
+
+        token = create_access_token({'sub': user.id})
+
+        action = Action(
+            user_id=user.id,
+            action_type='login_by_phone',
+            role=user.role,
+            input=json.dumps([phone_number]),
+            output=json.dumps({"status": "login_success"}),
+            time=datetime.now(),
+        )
+        session.add(action)
+        session.commit()
+
+        return {
+            "access_token": token,
+            "token_type": "bearer",
+            "user": user
+        }
 
 
 class Balance:

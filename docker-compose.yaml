@@ -1,6 +1,8 @@
 services:
   app:
-    build: ./app/
+    build: 
+      context: ./app
+      dockerfile: ./Dockerfile
     container_name: gen_ex
     restart: unless-stopped
     env_file:
@@ -9,6 +11,11 @@ services:
       - "8080:8080"
     volumes:
       - ./app:/app
+    depends_on:
+      database_pg:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
     networks:
       - app-network
     healthcheck:
@@ -17,6 +24,7 @@ services:
       timeout: 30s
       retries: 5
       start_period: 30s
+
 
   web:
     image: nginx:1.28.0-alpine
@@ -61,15 +69,16 @@ services:
       timeout: 10s
       retries: 5
 
-  postgres:
-    image: postgres:15.13-alpine
+
+  database_pg:
+    image: postgres:16.9-alpine
     container_name: gen_ex_postgres
     restart: unless-stopped
     env_file:
       - .env
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASS}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB} 
     ports:
       - "5432:5432"
@@ -78,11 +87,29 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}"]
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}", "-d", "${POSTGRES_DB}"]
       interval: 30s
       timeout: 10s
       retries: 5
       start_period: 30s
+
+
+  telegram_bot:
+    build:
+      context: ./app
+      dockerfile: ./Dockerfile
+    container_name: gen_ex_telegram_bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./app/telegram_bot:/telegram_bot
+    networks:
+      - app-network
+    depends_on:
+      - app
+    command: ["python", "/telegram_bot/bot.py"]  
+
 
 networks:
   app-network:

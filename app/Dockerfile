@@ -3,6 +3,8 @@ FROM python:3.10-slim
 WORKDIR /app
 
 COPY requirements.txt /app/
+# COPY ./app/requirements.txt /app/requirements.txt
+# RUN pip install --no-cache-dir -r requirements.txt
 
 ENV GENSIM_DATA_DIR=/app/gensim_data
 ENV STANZA_DATA_DIR=/app/stanza_data
@@ -16,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --upgrade pip && pip install -r requirements.txt 
+RUN pip install --no-cache-dir --upgrade pip && pip install -r requirements.txt 
 # gensim
 RUN pip install gensim
 # en_core_web_trf.load()
@@ -32,6 +34,10 @@ import gensim.downloader as api; api.load('glove-wiki-gigaword-100', return_path
 
 EXPOSE 8080
 
-COPY ./ /app
+COPY . /app
 
 CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
+
+# FROM python:3.10-slim
+# WORKDIR /app
+# COPY requirements.txt /app/

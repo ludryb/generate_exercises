@@ -8,6 +8,7 @@ class BaseUser(SQLModel, table=True):
     name: str
     email: str
     password: str
+    phone_number: Optional[str] = Field(index=True, unique=True)
     role: str
 
 class Transaction(SQLModel, table=True):
@@ -21,7 +22,7 @@ class Action(SQLModel, table=True):
     id: int = Field(default=None, primary_key=True)
     user_id: int = Field(foreign_key="baseuser.id")
     transaction_id: Optional[int] = Field(default=None, foreign_key="transaction.id")
-    action_type: str
+    action_type: str # обзначить допустимые значение 
     role: str
     input: str
     output: Optional[str]
@@ -33,3 +34,9 @@ class Exercise(SQLModel, table=True):
     task_type: str
     content: str
     created_at: datetime
+
+
+class TelegramUser(SQLModel, table=True):
+    id: int = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="baseuser.id")
+    chat_id: int = Field(index=True, unique=True)
