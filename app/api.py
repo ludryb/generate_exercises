@@ -1,7 +1,9 @@
+import json
 import logging
-from fastapi import FastAPI, UploadFile, Depends, HTTPException, status, Form
+from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, status, Form, Request
 from sqlmodel import Session, select
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
 
 from database.database import get_session
 from models.models import BaseUser, Exercise, Transaction
@@ -14,25 +16,12 @@ logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
 app = FastAPI()
-
+templates = Jinja2Templates(directory="views")
 
 @app.get("/health")
 def health():
     return {"status service": "ok"}
 
-
-# # Заглушка
-# def get_current_user(session: Session = Depends(get_session)) -> BaseUser:
-#     users = session.exec(select(BaseUser).where(BaseUser.role == "client")).all()
-#     for u in users:
-#         txs = session.exec(select(Transaction).where(Transaction.user_id == u.id)).all()
-#         balance = sum(t.amount if t.type == "deposit" else -t.amount for t in txs)
-#         if balance > 10:
-#             user = u
-#             break
-#     else:
-#         raise HTTPException(status_code=404, detail="Нет клиента с балансом > 10")
-#     return user
 
 def get_current_user(
         session: Session = Depends(get_session),
@@ -53,7 +42,8 @@ def get_current_user(
 
 # Самая главная ручка генерации упражнений
 @app.post('/generate_exercises/')
-async def exercises(file: UploadFile,
+async def exercises(request: Request,
+                    file: UploadFile = File(...),
                     session: Session = Depends(get_session),
                     user: BaseUser = Depends(get_current_user)) -> dict:
     if file.content_type != 'text/plain':
@@ -66,22 +56,28 @@ async def exercises(file: UploadFile,
     client = Client(user=user)
     try:
         exercises: list[Exercise] = client.get_exercises(text, session)
+        parsed_exercises = [json.loads(e.content) for e in exercises]
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
                             detail=str(e))
-    return {'exercises': [e.content for e in exercises]}
+    return templates.TemplateResponse('exercises.html', {
+        'request': request, 
+        'exercises': parsed_exercises
+        })
 
 
 # Общие ручки аутентификации и регистрации
 @app.post('/register')
-def register_user(name: str, 
-                  email: str, 
-                  password: str, 
-                  phone_number: str, 
-                  role: str,  
+def register_user(name: str = Form(...),  
+                  email: str = Form(...),  
+                  password: str = Form(...),  
+                  phone_number: str = Form(...),  
+                  role: str = Form(...),   
                   session: Session = Depends(get_session)):
     mng = UserManager()
-    return mng.register(name, email, password, phone_number, role, session)
+    mng.register(name, email, password, phone_number, role, session)
+    return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
+
 
 @app.post('/login')
 def login_user(
@@ -94,23 +90,17 @@ def login_user(
         token_dict = mng.login(email, password, session)
     except ValueError as e:
         raise HTTPException(status_code=403, detail=str(e))
-    
+    role = token_dict['user'].role
     token = token_dict['access_token']
-    user = token_dict['user']
-    response = JSONResponse(content={
-        "message": "Login successful",
-        "user": {
-            "id": user.id,
-            "name": user.name,
-            "email": user.email,
-            "role": user.role
-        }
-    })
+    response = RedirectResponse(
+        url="/dashboard" if role == "client" else "/admin_dashboard", 
+        status_code=303
+        )
     response.set_cookie(
         key="access_token", 
         value=f"Bearer {token}", 
         httponly=True,
-        secure=True, 
+        secure=False, 
         samesite="lax"
     )
     return response
@@ -120,7 +110,7 @@ def login_user(
 def get_balance(session: Session = Depends(get_session),
                 user: BaseUser = Depends(get_current_user)):
     client = Client(user=user)
-    return {'balance': client.view_balance(session)}
+    return client.view_balance(session)
 
 @app.post('/balance/add_credits')
 def add_credits(amount: int = Form(...), session: Session = Depends(get_session),
@@ -130,7 +120,8 @@ def add_credits(amount: int = Form(...), session: Session = Depends(get_session)
     return client.add_credits(amount, session)
 
 @app.post('/balance/change_user_deposit')
-def admin_deposit(client_id: int, amount: int, 
+def admin_deposit(client_id: int=Form(...), 
+                  amount: int=Form(...), 
                   session: Session = Depends(get_session),
                   user: BaseUser = Depends(get_current_user)):
     
@@ -139,7 +130,9 @@ def admin_deposit(client_id: int, amount: int,
                             detail="Только админ может управлять балансом")
     
     admin = Admin(user=user)
-    return admin.admin_deposit(client_id, amount, session)
+    admin.admin_deposit(client_id, amount, session)
+    return RedirectResponse(url="/admin_dashboard", 
+                            status_code=status.HTTP_302_FOUND)
 
 
 # История действий
@@ -147,13 +140,40 @@ def admin_deposit(client_id: int, amount: int,
 def exercises_history_with_cost(session: Session = Depends(get_session),
                        user: BaseUser = Depends(get_current_user)):
     client = Client(user=user)
-    return client.view_exercise_history_with_cost(session)
+    raw_with_cost = client.view_exercise_history_with_cost(session)
+    history_with_cost = []
+    for item in raw_with_cost:
+        try:
+            parsed = json.loads(item["output"])
+            parsed["cost"] = item["cost"]
+            parsed["time"] = item["time"]
+            parsed["input"] = item["input"][:100] + "..." if item.get("input") else ""
+            history_with_cost.append(parsed)
+        except Exception as ex:
+            logger.warning(f"Ошибка при обработке истории со стоимостью: {ex}")
+            history_with_cost = []
+    return history_with_cost
 
 @app.get('/history/exercises_history')
 def exercises_history(session: Session = Depends(get_session),
                         user: BaseUser = Depends(get_current_user)):
     client = Client(user=user)
-    return client.view_exercise_history(session)
+    try:
+        raw_history = client.view_exercise_history(session)
+        history = []
+        for e in raw_history:
+            try:
+                if e.content:
+                    parsed = json.loads(e.content)
+                    history.append(parsed)
+                else:
+                    logger.warning(f"Пустой content в Exercise id={e.id}")
+            except Exception as ex:
+                logger.warning(f"Некорректный JSON в Exercise id={e.id}: {e.content[:100]}... — {ex}")
+    except Exception as ex:
+        logger.warning(f"Ошибка в history JSON: {ex}")
+        history = []
+    return history
 
 @app.get('/history/user_transactions')
 def all_transactions(client_id: int,
@@ -223,3 +243,45 @@ def get_token(chat_id: int,
 
     token = create_access_token({"sub": link.user_id})
     return {"access_token": token}
+
+
+@app.get("/")
+def index(request: Request):
+    return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.get("/dashboard")
+def dashboard(request: Request, session: Session = Depends(get_session), user: BaseUser = Depends(get_current_user)):
+    balance = get_balance(session, user)
+    history = exercises_history(session, user)
+    history_with_cost = exercises_history_with_cost(session, user)
+
+    return templates.TemplateResponse("dashboard.html", {
+        "request": request,
+        "user": user,
+        "balance": balance,
+        "exercises": history,
+        "exercises_with_cost": history_with_cost
+    })
+
+@app.get("/admin_dashboard")
+def admin_dashboard(request: Request, 
+                    session: Session = Depends(get_session), 
+                    user: BaseUser = Depends(get_current_user)):
+    if user.role != 'admin':
+        raise HTTPException(status_code=403, 
+                            detail="Только админ может просматривать админ панель")
+    admin = Admin(user=user)
+    clients = session.exec(select(BaseUser).where(BaseUser.role == 'client')).all()
+    transactions = []
+    for cl in clients:
+        transactions.append({
+            'client_id': cl.id,
+            'transactions': admin.view_client_transactions(cl.id, session)
+        })
+
+    return templates.TemplateResponse("admin_dashboard.html", {
+        "request": request,
+        "user": user,
+        "client_transactions": transactions
+    })

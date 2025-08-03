@@ -48,7 +48,7 @@ class Model:
 
         return list(unique_sentences)
     
-    def generate_exercise_1(self) -> str:
+    def generate_exercise_1(self) -> dict:
         doc_nlp = self.stanza_pipe(self.txt)
         sentences = doc_nlp.sentences[random.randint(0, len(doc_nlp.sentences)-1)]
 
@@ -58,7 +58,11 @@ class Model:
         selected_sentence = ' '.join([word.text for word in sentences.words])
         options = self.generate_wrong_sentences(selected_sentence)
 
-        return f"Choose the correct sentence: {selected_sentence} | Options: {options}"
+        return {
+            "title": "Choose the correct sentence",
+            "options": options,
+            "answer": selected_sentence
+        }
 
     def generate_wrong_words(self, verb: str) -> list:
         wrong_words = [verb]
@@ -79,7 +83,7 @@ class Model:
                 return sentence_with_gap
         return None
 
-    def generate_exercise_2(self) -> str:
+    def generate_exercise_2(self) -> dict:
         doc = self.nlp(self.txt)
         verbs = [token for token in doc if token.pos_ == 'VERB']
         if not verbs:
@@ -89,8 +93,12 @@ class Model:
         sentence = self.get_sentence_with_gap(self.txt, verb.text)
         if sentence is None:
             raise ValueError("Failed to find a sentence with the verb")
-        return (f"Find the verb in the sentence: {sentence} |" 
-                f"Options: {options} | Answer: {verb.text}")
+        return {
+            "title": "Find the verb in the sentence",
+            "question": sentence,
+            "options": options,
+            "answer": verb.text
+        }
 
     def get_random_word(self, sentences: list[str], attempt: int = 5) -> tuple[str, str]:
         for _ in range(attempt):
@@ -126,16 +134,19 @@ class Model:
         highlighted_sentence = sentence.replace(word, 
                                                 f"<strong>{mixed_word}</strong>")
         return highlighted_sentence
-    def generate_exercise_3(self) -> str:
+    def generate_exercise_3(self) -> dict:
         doc = self.nlp(self.txt)
         sentences = [sent.text for sent in doc.sents]
         word, sentence = self.get_random_word(sentences)
         synonym = self.get_synonym(word)
-        return (f"Find the original word in the sentence: "
-                f"{self.shuffle_and_highlight_word(sentence, word)} | Options: {synonym[:3]}|"
-                f"Answer: {word}")
+        return {
+            "title": "Find the original word in the sentence: ",
+            "question": self.shuffle_and_highlight_word(sentence, word),
+            "options": synonym[:3],
+            "answer": word
+        }
 
-    def generate_exercise_4(self) -> str:
+    def generate_exercise_4(self) -> dict:
         doc = self.nlp(self.txt)
         sentences = [sent for sent in doc.sents if sent.text.strip().endswith('?')]
         if not sentences:
@@ -144,8 +155,12 @@ class Model:
         words = question.text.split()
         random.shuffle(words)
         sentence = ' '.join(words)
-        return (f"Rearrange the sentence: {sentence} |"
-                f"Answer: {question.text}")
+        
+        return {
+            "title": "Rearrange the sentence",
+            "question": sentence,
+            "answer": question.text
+        }
 
 
 text = """

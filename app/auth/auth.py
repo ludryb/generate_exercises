@@ -9,7 +9,7 @@ from fastapi.security import OAuth2PasswordBearer
 from auth.jwt import verify_token
 from auth.cookie_token import OAuth2PasswordBearerWithCookie
 
-oauth2_scheme_header = OAuth2PasswordBearer(tokenUrl="token")
+oauth2_scheme_header = OAuth2PasswordBearer(tokenUrl="token", auto_error=False)
 
 async def authenticate(token: str = Depends(oauth2_scheme_header)):
     user = verify_token(token)

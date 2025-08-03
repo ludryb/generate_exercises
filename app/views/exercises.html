@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generated Exercises</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', 'Segoe UI', sans-serif;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f9f9f9;
+            color: #333;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+            background: #ffffff;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+        .card {
+            background: #ffffff;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            transition: background 0.3s, transform 0.2s;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
+        }
+        .card:hover {
+            background: rgba(255, 255, 255, 0.4);
+            transform: scale(1.02);
+        }
+        .card-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+        .form-control {
+            padding: 10px;
+            border-radius: 6px;
+            border: none;
+            font-size: 16px;
+        }
+        .btn {
+            padding: 12px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.2s;
+            display: inline-block;
+        }
+        .btn-primary {
+            background: #4db6ac;
+            color: #fff;
+        }
+        .btn-primary:hover {
+            background: #00796b;
+            transform: scale(1.05);
+        }
+        .title {
+            font-size: 26px;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/dashboard" style="text-decoration:none;">
+            <button class="btn btn-primary" style="margin-bottom: 20px;">← Back to Dashboard</button>
+        </a>
+        <h1 class="title">Generated Exercises</h1>
+        
+        {% if exercises %}
+            {% for ex in exercises %}
+                <div class="card">
+                    <h2 class="card-title">{{ ex.title if ex.title is string else "Exercise" }}</h2>
+                    {% if ex.question %}
+                      <p>{{ ex.question }}</p>
+                    {% endif %}
+                    <form class="exercise-form" data-correct-answer="{{ ex.answer }}">
+                        {% if ex.options %}
+                            {% for option in ex.options %}
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="answer_{{ loop.index }}" value="{{ option }}" id="option_{{ loop.index }}">
+                                    <label class="form-check-label" for="option_{{ loop.index }}">{{ option }}</label>
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <input type="text" class="form-control" name="text_answer">
+                        {% endif %}
+                        <button type="button" class="btn btn-primary" onclick="checkGenerated(this)">Submit</button>
+                        <p class="result-message"></p>
+                    </form>
+                </div>
+            {% endfor %}
+        {% else %}
+            <p>No exercises available.</p>
+        {% endif %}
+
+        <script>
+            function checkExercise(exerciseId) {
+                let form = document.getElementById(exerciseId);
+                let correctAnswer = form.getAttribute("data-correct-answer").trim();
+                let resultMessage = form.querySelector(".result-message");
+                let userAnswer = "";
+        
+                if (exerciseId === "exercise-1") {
+                    let selected = form.querySelector("input[type=radio]:checked");
+                    if (selected) {
+                        userAnswer = selected.value.trim();
+                    }
+                } else if (exerciseId === "exercise-2") {
+                    userAnswer = form.querySelector("select").value.trim();
+                } else if (exerciseId === "exercise-3") {
+                    userAnswer = form.querySelector("input[type=text]").value.trim();
+                } else if (exerciseId === "exercise-4") {
+                    userAnswer = form.querySelector("input[type=text]").value.trim();
+                }
+        
+                let isCorrect = userAnswer.toLowerCase() === correctAnswer.toLowerCase();
+                resultMessage.textContent = isCorrect ? "Correct!" : "Incorrect. Try again.";
+                form.style.backgroundColor = isCorrect ? "#c8e6c9" : "#ffcdd2";
+            }
+
+            function checkGenerated(button) {
+                const form = button.closest(".exercise-form");
+                const correctAnswer = form.dataset.correctAnswer.trim().toLowerCase();
+                const resultMessage = form.querySelector(".result-message");
+                let userAnswer = "";
+
+                const selected = form.querySelector("input[type=radio]:checked");
+                if (selected) {
+                    userAnswer = selected.value.trim().toLowerCase();
+                } else {
+                    const textInput = form.querySelector("input[type=text]");
+                    if (textInput) {
+                        userAnswer = textInput.value.trim().toLowerCase();
+                    }
+                }
+
+                const isCorrect = userAnswer === correctAnswer;
+                resultMessage.textContent = isCorrect ? "Correct!" : "Incorrect. Try again.";
+                form.style.backgroundColor = isCorrect ? "#c8e6c9" : "#ffcdd2";
+            }
+        </script>
+        
+        <style>
+            .drop-zone {
+                display: flex;
+                flex-wrap: wrap;
+                padding: 10px;
+                min-height: 50px;
+                background: rgba(255, 255, 255, 0.3);
+                border-radius: 6px;
+                margin-top: 10px;
+            }
+        </style>
+
+    
+    </div>
+</body>
+</html>

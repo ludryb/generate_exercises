@@ -19,7 +19,7 @@ class ExerciseGenerator:
     """
     генерация всех упражнений (аналог prediction)
     """
-    def generate_exercises(self, text: str) -> list[tuple[str, str]]: 
+    def generate_exercises(self, text: str) -> list[tuple[str, dict]]: 
         model = Model(text)
         return [
             ('exercises_1', model.generate_exercise_1()),
@@ -58,7 +58,7 @@ class Client:
             exercise = Exercise(
                 user_id=self.user.id,
                 task_type=task_type,
-                content=content,
+                content=json.dumps(content),
                 created_at=datetime.now()
             )
             session.add(exercise)

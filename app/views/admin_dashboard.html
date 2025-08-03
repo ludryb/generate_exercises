@@ -1,0 +1,145 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', sans-serif;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #f9f9f9;
+            color: #333;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.8);
+            padding: 35px;
+            border-radius: 12px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+            max-width: 950px;
+            width: 100%;
+        }
+        .dashboard-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 30px;
+            flex-wrap: nowrap;
+        }
+        .left-column {
+            flex: 1;
+            min-width: 280px;
+        }
+        .right-column {
+            flex: 1;
+        }
+        .dashboard-section {
+            margin-bottom: 30px;
+            text-align: left;
+            background: #f9f9f9;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            padding: 15px;
+        }
+        h1.title {
+            font-size: 28px;
+            margin-bottom: 20px;
+            font-weight: 700;
+        }
+        h2, h3 {
+            margin-bottom: 10px;
+        }
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        input[type="number"] {
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+        }
+        button {
+            padding: 12px;
+            background: #4db6ac;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            color: #fff;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.2s;
+        }
+        button:hover {
+            background: #00796b;
+            transform: scale(1.05);
+        }
+        .scrollable-column {
+            max-height: 500px;
+            overflow-y: auto;
+            padding-right: 10px;
+            width: 100%;
+            min-width: 300px;
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1 class="title">Admin Dashboard</h1>
+    <div class="dashboard-wrapper">
+        <div class="left-column">
+            <div class="dashboard-section">
+                <h2>Welcome, {{ user.name }}</h2>
+                <form method="post" action="/balance/change_user_deposit">
+                    <label for="client_id">Client ID:</label>
+                    <input type="number" name="client_id" min="1" required>
+                    <label for="amount">Amount to add:</label>
+                    <input type="number" name="amount" min="5" step="5" required>
+                    <button type="submit">Add Credits</button>
+                </form>
+            </div>
+        </div>
+        <div class="right-column scrollable-column">
+            <div class="dashboard-section">
+                <h2>Client Transactions</h2>
+                {% for entry in client_transactions %}
+                    <div class="dashboard-section" style="border: 1px solid #ddd; border-radius: 8px; padding: 15px; background: #fff;">
+                        <h3>Client ID: {{ entry.client_id }}</h3>
+                        {% if entry.transactions %}
+                            <ul style="list-style: none; padding-left: 0;">
+                                {% for txn in entry.transactions %}
+                                    <li style="margin-bottom: 8px;">
+                                        <span>{{ txn.created_at }} — </span>
+                                        <span style="font-weight: 600;">{{ txn.amount }} credits</span>
+                                        {% if txn.type == "deposit" %}
+                                            <span style="color: green;"> — {{ txn.type }}</span>
+                                        {% elif txn.type == "withdrawal" %}
+                                            <span style="color: crimson;"> — {{ txn.type }}</span>
+                                        {% else %}
+                                            <span> — {{ txn.type }}</span>
+                                        {% endif %}
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% else %}
+                            <p>No transactions found.</p>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
