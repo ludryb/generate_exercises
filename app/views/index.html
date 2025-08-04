@@ -96,7 +96,7 @@
             <button class="tab-button" onclick="switchTab('register')">Register</button>
         </div>
 
-        <form id="login-form" method="post" action="/login">
+        <form id="login-form" method="post" action="/auth/logging">
             <div class="form-group">
                 <label for="login-email">Email</label>
                 <input type="email" id="login-email" name="email" required />
@@ -108,7 +108,7 @@
             <button class="btn-primary" type="submit">Log In</button>
         </form>
 
-        <form id="register-form" class="hidden" method="post" action="/register">
+        <form id="register-form" class="hidden" method="post" action="/auth/registration">
             <div class="form-group">
                 <label for="register-name">Name</label>
                 <input type="text" id="register-name" name="name" required />

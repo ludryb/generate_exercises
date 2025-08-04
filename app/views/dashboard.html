@@ -219,7 +219,7 @@
         if (!file) return alert("Select a file first");
         const formData = new FormData();
         formData.append("file", file);
-        const res = await fetch('/generate_exercises/', { method: 'POST', body: formData });
+        const res = await fetch('/exercises', { method: 'POST', body: formData });
         if (res.ok) {
             const html = await res.text();
             document.open();
@@ -244,15 +244,15 @@
         }
         const formData = new FormData();
         formData.append("amount", amount);
-        const res = await fetch("/balance/add_credits", {
+        const res = await fetch("/users/credits", {
             method: "POST",
             body: formData
         });
         if (res.ok) {
             alert("Balance topped up!");
-            const balanceRes = await fetch("/view_balance");
+            const balanceRes = await fetch("/users/balance");
             const data = await balanceRes.json();
-            document.getElementById("balance-value").textContent = data.balance + " credits";
+            document.getElementById("balance-value").textContent = data + " credits";
             document.getElementById("top-up-form").reset();
         } else {
             const err = await res.json();

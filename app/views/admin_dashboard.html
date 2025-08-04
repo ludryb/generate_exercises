@@ -101,7 +101,7 @@
         <div class="left-column">
             <div class="dashboard-section">
                 <h2>Welcome, {{ user.name }}</h2>
-                <form method="post" action="/balance/change_user_deposit">
+                <form method="post" action="/users/user/deposit">
                     <label for="client_id">Client ID:</label>
                     <input type="number" name="client_id" min="1" required>
                     <label for="amount">Amount to add:</label>

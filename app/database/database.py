@@ -1,8 +1,9 @@
 """
 Здесь осуществляется связь между ORM и базой данных
 """
-
+from sqlalchemy import inspect
 from sqlmodel import SQLModel, create_engine, Session, select
+
 from database.config import get_settings
 
 
@@ -49,7 +50,15 @@ def populate_demo_data():
 
 
 def init_db():
-    from models.models import BaseUser, Exercise, Transaction
+
+    engine = get_engine()
+    inspector = inspect(engine)
+
+    existing_tables = inspector.get_table_names()
+    if existing_tables:
+        return "INFO: Tables already exist. Skipping initialization"
+
+    from models.models import BaseUser
     from service.business import Client, UserManager, Admin
 
     create_db_and_tables()
@@ -63,8 +72,8 @@ def init_db():
 
         mng = UserManager()
         try: 
-            client = mng.register("Clint Barton", "hawkeye@avengers.com", 
-                                "tesseraсt2012", "client", session)
+            client = mng.register("Bubu", "bubu@love.you", 
+                                "test123", "+19017051131", "client", session)
             print("+++Client created")    
         except Exception as e:
             client = Client(session.exec(select(BaseUser).where(BaseUser.role == "client")).first())
@@ -73,8 +82,8 @@ def init_db():
             print(f"Client already exists: {client}")
 
         try:
-            admin = mng.register("Tony Stark", "ironman@avengers.com", 
-                                "tesseraсt2012", "admin", session)
+            admin = mng.register("Dudu", "dudu@love.you", 
+                                "test123", "+29017051131", "admin", session)
             print("+++Admin created")
         except Exception as e:
             admin = Admin(session.exec(select(BaseUser).where(BaseUser.role == "admin")).first())
@@ -110,7 +119,7 @@ def init_db():
             and give her my greetings. Behave yourself on the way, and do not 
             leave the path, or you might fall down and break the glass, and 
             then there will be nothing for your sick grandmother.Do you think 
-                                             you can do that?""", session)
+                                            you can do that?""", session)
             print(f"+++Exercises generated: {len(exercises)}, balance now:", client.view_balance(session))
         except Exception as e:
             print(f"Error: {e}")

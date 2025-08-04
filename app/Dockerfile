@@ -10,8 +10,8 @@ ENV GENSIM_DATA_DIR=/app/gensim_data
 ENV STANZA_DATA_DIR=/app/stanza_data
 ENV NLTK_DATA_DIR=/app/nltk_data
 RUN mkdir -p $GENSIM_DATA_DIR $STANZA_DATA_DIR $NLTK_DATA_DIR
-
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    postgresql-client \
     build-essential \
     python3-dev \
     libffi-dev \
@@ -32,12 +32,14 @@ RUN python -m nltk.downloader -d $NLTK_DATA_DIR wordnet
 RUN python -c "import os; os.environ['GENSIM_DATA_DIR'] = os.getenv('GENSIM_DATA_DIR'); \
 import gensim.downloader as api; api.load('glove-wiki-gigaword-100', return_path=True)"
 
+
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+
 EXPOSE 8080
 
 COPY . /app
 
-CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
-
-# FROM python:3.10-slim
-# WORKDIR /app
-# COPY requirements.txt /app/
+ENTRYPOINT ["/entrypoint.sh"]
+# CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
