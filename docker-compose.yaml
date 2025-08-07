@@ -3,6 +3,7 @@ services:
     build: 
       context: ./app
       dockerfile: ./Dockerfile
+    # entrypoint: entrypoint.sh
     container_name: gen_ex
     restart: unless-stopped
     env_file:
@@ -17,7 +18,9 @@ services:
       rabbitmq:
         condition: service_started
     networks:
-      - app-network
+     app-network:
+        aliases:
+          - app 
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/system/health')"]
       interval: 1m30s
@@ -62,7 +65,9 @@ services:
     volumes:
       - rabbit_data:/var/lib/rabbitmq
     networks:
-      - app-network
+      app-network:
+        aliases:
+          - rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "ping"]
       interval: 30s
@@ -110,6 +115,31 @@ services:
       - app
     command: ["python", "/telegram_bot/bot.py"]  
 
+  generate_worker:
+    build:
+      context: ./app
+      dockerfile: ./Dockerfile
+    container_name: gen_ex_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./app:/app
+    networks:
+      - app-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import aio_pika, asyncio, os, sys; \
+              async def t(): \
+                  try: \
+                      await aio_pika.connect_robust(os.getenv('AMQP','amqp://guest:guest@rabbitmq/')); \
+                  except Exception as e: sys.exit(1); \
+              asyncio.run(t())"]
+      interval: 30s
+      retries: 3
+    depends_on:
+      - database_pg
+      - rabbitmq
+    command: ["python", "-m", "worker.consumer"]
 
 networks:
   app-network:

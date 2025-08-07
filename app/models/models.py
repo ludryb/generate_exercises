@@ -6,7 +6,7 @@ from typing import Optional
 class BaseUser(SQLModel, table=True):
     id: int = Field(default=None, primary_key=True)
     name: str
-    email: str
+    email: str = Field(index=True, unique=True)
     password: str
     phone_number: Optional[str] = Field(index=True, unique=True)
     role: str
@@ -34,6 +34,7 @@ class Exercise(SQLModel, table=True):
     task_type: str
     content: str
     created_at: datetime
+    task_id: str = Field(index=True)
 
 
 class TelegramUser(SQLModel, table=True):

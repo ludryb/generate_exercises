@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Генерация упражнений</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', sans-serif;
+        }
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background: #f9f9f9;
+            color: #333;
+        }
+        .container {
+            background: rgba(255, 255, 255, 0.8);
+            padding: 35px;
+            border-radius: 12px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.1);
+            max-width: 600px;
+            width: 100%;
+            text-align: center;
+        }
+        .spinner {
+            margin: 30px auto;
+            width: 60px;
+            height: 60px;
+            border: 6px solid #f3f3f3;
+            border-top: 6px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0%   { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .content {
+            text-align: center;
+            padding-top: 100px;
+            font-family: 'Inter', 'Segoe UI', 'Helvetica Neue', sans-serif;
+        }
+        p {
+            font-size: 18px;
+            color: #555;
+        }
+    </style>
+</head>
+<script>
+    async function checkStatus() {
+        const taskId = "{{ task_id }}";
+        const response = await fetch(`/tasks/${taskId}`, {
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        });
+        const data = await response.json();
+        if (data.ready) {
+            window.location.href = `/tasks/${taskId}`;
+        } else {
+            setTimeout(checkStatus, 3000);
+        }
+    }
+
+    window.onload = checkStatus;
+</script>
+<body>
+    <div class="container">
+        <div class="content">
+            <h2>Генерация упражнений</h2>
+            <div class="spinner"></div>
+            <p>Пожалуйста, подождите. Мы собираем данные и генерируем упражнения для задачи {{ task_id }}</p>
+        </div>
+    </div>
+</body>
+</html>

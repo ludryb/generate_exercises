@@ -37,7 +37,7 @@ class Client:
         self.user = user
         self.exercise_generator = ExerciseGenerator()
 
-    def get_exercises(self, sentences: str, session: Session) -> list[Exercise]:
+    def get_exercises(self, sentences: str, session: Session, task_id: str) -> list[Exercise]:
         price = 10
         current_balance = self.view_balance(session)
         if current_balance < price:
@@ -59,7 +59,8 @@ class Client:
                 user_id=self.user.id,
                 task_type=task_type,
                 content=json.dumps(content),
-                created_at=datetime.now()
+                created_at=datetime.now(),
+                task_id=task_id
             )
             session.add(exercise)
             exercises.append(exercise)

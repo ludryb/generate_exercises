@@ -107,6 +107,8 @@ def init_db():
         
         
         try:
+            import uuid
+            task_id = str(uuid.uuid4())
             exercises = client.get_exercises("""
             Once upon a time there was a sweet little girl. Everyone who saw 
             her liked her, but most of all her grandmother, who did not know 
@@ -119,7 +121,7 @@ def init_db():
             and give her my greetings. Behave yourself on the way, and do not 
             leave the path, or you might fall down and break the glass, and 
             then there will be nothing for your sick grandmother.Do you think 
-                                            you can do that?""", session)
+                                            you can do that?""", session, task_id=task_id)
             print(f"+++Exercises generated: {len(exercises)}, balance now:", client.view_balance(session))
         except Exception as e:
             print(f"Error: {e}")

@@ -3,8 +3,6 @@ FROM python:3.10-slim
 WORKDIR /app
 
 COPY requirements.txt /app/
-# COPY ./app/requirements.txt /app/requirements.txt
-# RUN pip install --no-cache-dir -r requirements.txt
 
 ENV GENSIM_DATA_DIR=/app/gensim_data
 ENV STANZA_DATA_DIR=/app/stanza_data
@@ -32,14 +30,12 @@ RUN python -m nltk.downloader -d $NLTK_DATA_DIR wordnet
 RUN python -c "import os; os.environ['GENSIM_DATA_DIR'] = os.getenv('GENSIM_DATA_DIR'); \
 import gensim.downloader as api; api.load('glove-wiki-gigaword-100', return_path=True)"
 
-
-COPY entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
-
+COPY . /app 
+RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 8080
 
 COPY . /app
 
-ENTRYPOINT ["/entrypoint.sh"]
-# CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8080"]
+ENTRYPOINT ["/app/entrypoint.sh"]
+
