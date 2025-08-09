@@ -5,13 +5,13 @@ from fastapi import APIRouter
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-router = APIRouter()
+router = APIRouter(prefix="/system")
 
 
-@router.get("/system/health")
+@router.get("/health")
 def health():
     return {"status service": "ok"}
-@router.post('/system/init')
+@router.post('/init')
 def init_db():
     from database.database import init_db
     print(init_db())

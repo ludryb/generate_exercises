@@ -51,23 +51,33 @@
             color: #555;
         }
     </style>
-</head>
 <script>
-    async function checkStatus() {
-        const taskId = "{{ task_id }}";
-        const response = await fetch(`/tasks/${taskId}`, {
-            headers: { "X-Requested-With": "XMLHttpRequest" }
-        });
-        const data = await response.json();
-        if (data.ready) {
-            window.location.href = `/tasks/${taskId}`;
-        } else {
-            setTimeout(checkStatus, 3000);
-        }
+  async function checkStatus() {
+    const taskId = "{{ task_id }}";
+    try {
+      const response = await fetch(`/tasks/${taskId}`, {
+        headers: { "X-Requested-With": "XMLHttpRequest" }
+      });
+      const data = await response.json();
+      if (data.status === "fail") {
+        const node = document.querySelector(".content");
+        if (node) node.innerHTML = `<h2>Ошибка</h2><p>${data.error || 'Неизвестная ошибка'}</p>`;
+        return;
+      }
+      if (data.status === "done") {
+        window.location.href = `/tasks/${taskId}`;
+        return;
+      }
+      // статус не "done", опрашиваем дальше
+      setTimeout(checkStatus, 1500);
+    } catch (e) {
+      // ошибка - ждём и повторяем
+      setTimeout(checkStatus, 2000);
     }
-
-    window.onload = checkStatus;
+  }
+  window.onload = checkStatus;
 </script>
+</head>
 <body>
     <div class="container">
         <div class="content">

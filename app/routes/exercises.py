@@ -4,18 +4,20 @@ import os
 import uuid
 
 from aio_pika import connect_robust, Message
-from fastapi import APIRouter, UploadFile, Depends, HTTPException, status, File, Request
+from datetime import datetime
+from fastapi import APIRouter, UploadFile, Depends, HTTPException, File, Request
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 from starlette.responses import RedirectResponse, JSONResponse
 
 from database.database import get_session
-from models.models import BaseUser, Exercise
+from models.models import BaseUser, Exercise, Action
 from routes.user import get_current_user
-from service.business import Client
+
 
 RABBITMQ_USER=os.getenv('RABBITMQ_USER', 'guest')
 RABBITMQ_PASS=os.getenv('RABBITMQ_PASS', 'guest')
+RABBITMQ_QUEUE=os.getenv('RABBITMQ_QUEUE', 'queue_task')
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -39,16 +41,33 @@ async def enqueue_exercise(file: UploadFile = File(...),
     task_id = str(uuid.uuid4())
     connection = await connect_robust(f"amqp://{RABBITMQ_USER}:{RABBITMQ_PASS}@rabbitmq/")
     channel = await connection.channel()
-    await channel.declare_queue("generate_tasks", durable=True)
+    await channel.declare_queue(RABBITMQ_QUEUE, durable=True)
     await channel.default_exchange.publish(
         Message(json.dumps({
             "user_id": user.id,
             "input": text,
             "task_id": task_id
         }).encode()),
-        routing_key="generate_tasks"
+        routing_key=RABBITMQ_QUEUE
     )
-    return RedirectResponse(url=f"/tasks/{task_id}", status_code=302)
+    session_publish = next(get_session())
+    try:
+        session_publish.add(
+            Action(
+                user_id=user.id,
+                action_type="task_enqueued",
+                role=user.role,
+                input=json.dumps({"task_id": task_id}),
+                time=datetime.now()
+            )
+        )
+        session_publish.commit()
+    except Exception as e:
+        session_publish.rollback()
+        logger.error(f"Error while adding action: {e}")
+    finally:
+        session_publish.close()
+    return RedirectResponse(url=f"/tasks/{task_id}", status_code=303)
 
 # фронт ожидания результата
 @router.get('/tasks/{task_id}')
@@ -64,15 +83,53 @@ async def get_task_result(
     is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
     if not exercises:
         if is_ajax:
-            return JSONResponse({"ready": False})
+            last_action = session.exec(
+                select(Action)
+                .where(
+                    Action.input.contains(f'"task_id": "{task_id}"'),
+                    Action.action_type.in_((
+                        "task_enqueued", "task_started", 
+                        "task_succeeded", "task_failed")),
+                )
+                .order_by(Action.time.desc())
+            ).first()
+            if last_action and last_action.action_type == "task_started":
+                status = "running"
+                error = None
+            elif last_action and last_action.action_type == "task_failed":
+                status = "fail"
+                try:
+                    out = json.loads(last_action.output) if last_action.output else {}
+                    error = out.get("error")
+                except Exception as e:
+                    error = last_action.output
+            elif last_action and last_action.action_type == "task_succeeded":
+                status = "done"
+                error = None
+            else:
+                status = "pending"
+                error = None
+            return JSONResponse({
+                "status": status, 
+                "ready": status == "done", 
+                "error": error
+                })
         return templates.TemplateResponse(
             "worker.html",
             {"request": request, "task_id": task_id},
         )
     
     if is_ajax:
-        return JSONResponse({"ready": True})
+        return JSONResponse({"status": "done", 
+                             "ready": True})
 
-    parsed = [json.loads(e.content) for e in exercises]
-    return templates.TemplateResponse("exercises.html", {"request": request, "exercises": parsed})
-
+    parsed = []
+    for e in exercises:
+        try:
+            parsed.append(json.loads(e.content))
+        except Exception as err:
+            logger.error("Bad exercise JSON (id=%s): %s", getattr(e, 'id', None), err)
+            continue
+    return templates.TemplateResponse("exercises.html", 
+                                      {"request": request, "exercises": parsed
+                                       })

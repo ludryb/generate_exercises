@@ -3,7 +3,6 @@ services:
     build: 
       context: ./app
       dockerfile: ./Dockerfile
-    # entrypoint: entrypoint.sh
     container_name: gen_ex
     restart: unless-stopped
     env_file:
@@ -119,7 +118,9 @@ services:
     build:
       context: ./app
       dockerfile: ./Dockerfile
-    container_name: gen_ex_worker
+    deploy: 
+      replicas: 3
+    # container_name: gen_ex_worker
     restart: unless-stopped
     env_file:
       - .env

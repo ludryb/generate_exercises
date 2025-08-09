@@ -12,11 +12,11 @@ from service.business import UserManager
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-router = APIRouter()
+router = APIRouter(prefix="/auth")
 
 
 # Общие ручки аутентификации и регистрации
-@router.post('/auth/registration')
+@router.post('/registration')
 def register_user(name: str = Form(...),  
                   email: str = Form(...),  
                   password: str = Form(...),  
@@ -27,7 +27,7 @@ def register_user(name: str = Form(...),
     mng.register(name, email, password, phone_number, role, session)
     return RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
 
-@router.post('/auth/logging')
+@router.post('/logging')
 def login_user(
     email: str = Form(...), 
     password: str = Form(...), 

@@ -2,7 +2,7 @@ import random
 import string
 import requests
 from nltk.corpus import wordnet
-# from service.loader import nlp, word2vec, stanza_pipe
+
 
 import os
 import stanza, en_core_web_trf, nltk.data
@@ -17,10 +17,6 @@ try:
 except LookupError:
     nltk.download('wordnet')
 
-# if not os.path.exists(os.path.join(stanza_path, 'en')):
-#     os.environ['STANZA_RESOURCES_DIR'] = stanza_path
-#     stanza.download('en')
-# stanza_pipe = stanza.Pipeline(processors='tokenize', lang='en')
 stanza_pipe = stanza.Pipeline(
     processors='tokenize',
     lang='en',

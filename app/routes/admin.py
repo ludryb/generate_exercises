@@ -8,14 +8,16 @@ from routes.user import get_current_user
 from service.business import Admin
 
 
-router = APIRouter()
+router = APIRouter(prefix="/users/user")
 
 
 def get_admin(user: BaseUser = Depends(get_current_user)) -> Admin:
+    if user.role != 'admin':
+        raise HTTPException(status_code=403, detail="Forbidden")
     admin = Admin(user=user)
     return admin
 
-@router.post('/users/user/deposit')
+@router.post('/deposit')
 def admin_deposit(client_id: int=Form(...), 
                   amount: int=Form(...), 
                   session: Session = Depends(get_session),
@@ -25,7 +27,7 @@ def admin_deposit(client_id: int=Form(...),
     return RedirectResponse(url="/admin_dashboard", 
                             status_code=status.HTTP_302_FOUND)
 
-@router.get('/users/user/transactions')
+@router.get('/transactions')
 def all_transactions(client_id: int,
                      session: Session = Depends(get_session), 
                      user: Admin = Depends(get_admin)

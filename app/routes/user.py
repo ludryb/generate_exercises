@@ -13,7 +13,7 @@ from service.business import Client
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-router = APIRouter()
+router = APIRouter(prefix="/users")
 
 
 def get_current_user(
@@ -37,19 +37,19 @@ def get_client(user: BaseUser = Depends(get_current_user)) -> Client:
     return Client(user=user)
 
 # Операции с балансом
-@router.get('/users/balance')
+@router.get('/balance')
 def get_balance(session: Session = Depends(get_session),
                 client: Client = Depends(get_client)):
     return client.view_balance(session)
 
-@router.post('/users/credits')
+@router.post('/credits')
 def add_credits(amount: int = Form(...), session: Session = Depends(get_session),
             client: Client = Depends(get_client)):
     return client.add_credits(amount, session)
 
 
 # История действий
-@router.get('/users/exercises-history-with-cost')
+@router.get('/exercises-history-with-cost')
 def exercises_history_with_cost(session: Session = Depends(get_session),
                        client: Client = Depends(get_client)):
     
@@ -67,7 +67,7 @@ def exercises_history_with_cost(session: Session = Depends(get_session),
             history_with_cost = []
     return history_with_cost
 
-@router.get('/users/exercises-history')
+@router.get('/exercises-history')
 def exercises_history(session: Session = Depends(get_session),
                         client: Client = Depends(get_client)):
     try:

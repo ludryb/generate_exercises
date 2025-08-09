@@ -12,11 +12,11 @@ from service.business import UserManager
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
-router = APIRouter()
+router = APIRouter(prefix="/telegram")
 
 
 # телеграмм блок
-@router.post('/telegram/auth')
+@router.post('/auth')
 def login_by_phone(phone_number: str = Form(...),
                    session: Session = Depends(get_session)):
     mng = UserManager()
@@ -33,7 +33,7 @@ def login_by_phone(phone_number: str = Form(...),
         "role": token_dict['user'].role
     }
 
-@router.post("/telegram/binding")
+@router.post("/binding")
 def bind_chat(chat_id: int = Form(...),
               user_id: int = Form(...),
               session: Session = Depends(get_session)):
@@ -52,7 +52,7 @@ def bind_chat(chat_id: int = Form(...),
     session.commit()
     return {"status": "linked"}
 
-@router.get("/telegram/token")
+@router.get("/token")
 def get_token(chat_id: int,
                       session: Session = Depends(get_session)):
     from models.models import TelegramUser
