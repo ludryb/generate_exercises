@@ -15,6 +15,7 @@ from service.exercise_model import Model
 from auth.jwt import create_access_token
 
 
+
 class ExerciseGenerator:
     """
     генерация всех упражнений (аналог prediction)
@@ -36,9 +37,10 @@ class Client:
     def __init__(self, user: BaseUser) -> None:
         self.user = user
         self.exercise_generator = ExerciseGenerator()
+        self.cost_per_request = 10
 
     def get_exercises(self, sentences: str, session: Session, task_id: str) -> list[Exercise]:
-        price = 10
+        price = self.cost_per_request
         current_balance = self.view_balance(session)
         if current_balance < price:
             raise ValueError('Недостаточно средств')
