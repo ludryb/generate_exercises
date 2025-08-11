@@ -39,8 +39,8 @@ Exercise Generator — это REST API веб-приложение с интег
    ```sh
    docker compose up --build
    ```
-   - API: [http://localhost:8000/docs](http://localhost:8000/docs)
-   - Личный кабинет: [http://localhost:8000](http://localhost:8000)
+   - API: [http://localhost:8080/docs](http://localhost:8080/docs)
+   - Личный кабинет: [http://localhost:8080](http://localhost:8080)
 
 4. **Запуск локально**
    (Опционально, инструкции по локальному запуску зависят от вашей среды и не приведены здесь.)
