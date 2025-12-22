@@ -4,14 +4,13 @@ import numpy as np
 import stanza
 import textstat
 
-
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from sentence_transformers import SentenceTransformer
 from pathlib import Path
 from typing import Mapping
 
+from nlp_pipeline import get_nlp_tokenize_pos_lemma
 
-DEFAULT_STANZA_DIR = os.environ.get("STANZA_RESOURCES_DIR", "/app/stanza_data")
 
 MODULE_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = MODULE_DIR.parent
@@ -150,21 +149,14 @@ class ClassificationFeatureExtractor:
         self,
         *,
         wordlist_path: str | None = None,
-        stanza_dir: str | None = None,
         embedder_name: str | None = None,
         embed_batch_size: int = EMBED_BATCH,
     ) -> None:
         
-        self.stanza_dir = stanza_dir or DEFAULT_STANZA_DIR
         self.wordlist_path = wordlist_path or DEFAULT_WORDLIST_PATH
         self.embedder_name = embedder_name or DEFAULT_EMBEDDER_NAME
         self.embed_batch_size = int(embed_batch_size)
-        self.nlp = stanza.Pipeline(
-            "en",
-            processors="tokenize,pos,lemma",
-            tokenize_pretokenized=False,
-            dir=self.stanza_dir,
-        )
+        self.nlp = get_nlp_tokenize_pos_lemma()
         loaded = joblib.load(self.wordlist_path)
         if not isinstance(loaded, Mapping) or not loaded:
             raise ValueError(f"word2level artifact is invalid or empty: {self.wordlist_path}")

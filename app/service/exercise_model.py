@@ -1,43 +1,93 @@
-import random
-import string
-import requests
-from nltk.corpus import wordnet
-
-
 import os
-import stanza, en_core_web_trf, nltk.data
-import gensim.downloader as api
+import random
+import requests
+import nltk
+import string
 
+from dataclasses import dataclass
+from typing import Optional, List, Callable
+
+from nlp_pipeline import get_nlp_tokenize
 
 os.environ['GENSIM_DATA_DIR'] = '/app/gensim_data'
-stanza_path = os.environ.get('STANZA_RESOURCES_DIR', '/app/stanza_data')
 
-try:
-    nltk.data.find('corpora/wordnet')
-except LookupError:
-    nltk.download('wordnet')
+_STANZA_TOKENIZE = None
+_SPACY_NLP = None
+_WORD2VEC = None
+_RESOURCES_READY = False
 
-stanza_pipe = stanza.Pipeline(
-    processors='tokenize',
-    lang='en',
-    dir=stanza_path
-)
-nlp = en_core_web_trf.load()
-word2vec = api.load('glove-wiki-gigaword-100')
+def _ensure_nltk_resources() -> None:
+    try:
+        nltk.data.find("corpora/wordnet")
+    except LookupError as e:
+        raise RuntimeError(
+            "NLTK resource wordnet is missing"
+        ) from e
+
+
+def warmup_exercise_resources() -> None:
+    """
+    Прогрев ресурсов
+    """
+    global _STANZA_TOKENIZE, _SPACY_NLP, _WORD2VEC, _RESOURCES_READY
+
+    if _RESOURCES_READY:
+        return
+    _ensure_nltk_resources()
+    _STANZA_TOKENIZE = get_nlp_tokenize()
+    import en_core_web_trf
+    _SPACY_NLP = en_core_web_trf.load()
+    import gensim.downloader as api
+    _WORD2VEC = api.load("glove-wiki-gigaword-100")
+
+    _RESOURCES_READY = True
+
+
+def _get_stanza_tokenize():
+    if _STANZA_TOKENIZE is None:
+        warmup_exercise_resources()
+    return _STANZA_TOKENIZE
+
+
+def _get_spacy_nlp():
+    if _SPACY_NLP is None:
+        warmup_exercise_resources()
+    return _SPACY_NLP
+
+
+def _get_word2vec():
+    if _WORD2VEC is None:
+        warmup_exercise_resources()
+    return _WORD2VEC
+
+
+@dataclass(frozen=True)
+class Exercise:
+    title: str
+    question: Optional[str]
+    options: Optional[list[str]]
+    answer: str
+    level_sentence: str
 
 
 class Model:
-    def __init__(self, text) -> None:
+    """
+    Генерирует упражнения из готовых предложений
+    """
+    def __init__(self, text: str) -> None:
         self.txt = text
-        self.nlp = nlp
-        self.word2vec = word2vec
-        self.stanza_pipe = stanza_pipe
+        self.nlp = _STANZA_TOKENIZE or _get_spacy_nlp()
+        self.word2vec = _WORD2VEC or _get_word2vec()
+        self.stanza_pipe = _STANZA_TOKENIZE or _get_stanza_tokenize()
 
 
     def generate_wrong_sentences(self, sentence: str) -> list:
-        unique_sentences = set()
-        unique_sentences.add(sentence)
+        unique_sentences: set[str] = {sentence}
         words = sentence.split()
+        if len(words) < 3:
+            # слишком короткое предложение
+            return [sentence, sentence, sentence]
+
         first_word = words[0]
         remaining_words = words[1:]
         
@@ -48,21 +98,16 @@ class Model:
 
         return list(unique_sentences)
     
-    def generate_exercise_1(self) -> dict:
-        doc_nlp = self.stanza_pipe(self.txt)
-        sentences = doc_nlp.sentences[random.randint(0, len(doc_nlp.sentences)-1)]
-
-        while len(sentences.words) >= 10:
-            sentences = doc_nlp.sentences[random.randint(0, 
-                                                        len(doc_nlp.sentences)-1)]
-        selected_sentence = ' '.join([word.text for word in sentences.words])
-        options = self.generate_wrong_sentences(selected_sentence)
-
-        return {
-            "title": "Choose the correct sentence",
-            "options": options,
-            "answer": selected_sentence
-        }
+    def generate_exercise_1(self, sentence: str) -> Exercise:
+        options = self.generate_wrong_sentences(sentence)
+        
+        return Exercise(
+            title="Choose the correct sentence",
+            question=None,
+            options=options,
+            answer=sentence,
+            level_sentence=sentence,
+        )
 
     def generate_wrong_words(self, verb: str) -> list:
         wrong_words = [verb]
@@ -76,91 +121,150 @@ class Model:
         return wrong_words
 
     def get_sentence_with_gap(self, text: str, verb: str) -> 'str | None':
-        sentences = [sent.text for sent in self.nlp(text).sents]
-        for sentence in sentences:
-            if verb in sentence:
-                sentence_with_gap = sentence.replace(verb, '___')
-                return sentence_with_gap
+        for sent in self.nlp(text).sents:
+            s = sent.text
+            if verb in s:
+                return s.replace(verb, '___')
         return None
 
-    def generate_exercise_2(self) -> dict:
-        doc = self.nlp(self.txt)
+    def generate_exercise_2(self, sentence: str) -> Exercise:
+        doc = self.nlp(sentence)
         verbs = [token for token in doc if token.pos_ == 'VERB']
+        
         if not verbs:
-            raise ValueError("Нет глаголов в тексте для генерации упражнения.")
+            raise ValueError("No verbs in sentence")
+        
         verb = random.choice(verbs)
         options = self.generate_wrong_words(verb.text)
         sentence = self.get_sentence_with_gap(self.txt, verb.text)
+        
         if sentence is None:
             raise ValueError("Failed to find a sentence with the verb")
-        return {
-            "title": "Find the verb in the sentence",
-            "question": sentence,
-            "options": options,
-            "answer": verb.text
-        }
-
-    def get_random_word(self, sentences: list[str], attempt: int = 5) -> tuple[str, str]:
-        for _ in range(attempt):
-            sentence = random.choice(sentences)
-            words = sentence.split()
-
-            for word in words:
-                word_without_punctuation = "".join(
-                    char for char in word if char not in string.punctuation
-                )
-                if len(word_without_punctuation) >= 6:
-                    return word_without_punctuation, sentence
         
-        raise ValueError("Failed to find a word with at least 6 characters")
+        return Exercise(
+            title="Find the verb in the sentence",
+            question=sentence,
+            options=options,
+            answer=verb.text,
+            level_sentence=sentence,
+        )
     
     def get_synonym(self, word: str) -> list:
-        response = requests.get(f"https://api.datamuse.com/words?rel_syn={word}")
-        synonyms = [item['word'] for item in response.json()]
+        response = requests.get(f"https://api.datamuse.com/words?rel_syn={word}",
+                                timeout=10)
+        synonyms: List[str] = []
         if response.status_code == 200:
-            if synonyms == []:
-                for syn in wordnet.synsets(word):
-                    for lemma in syn.lemmas():
-                        synonyms.append(lemma.name())
-                return synonyms
-            return synonyms
-        else:
-            raise Exception(f'Failed to fetch synonyms. Status code: {response.status_code}')
-        
-    def shuffle_and_highlight_word(self, sentence, word):
+            synonyms = [synonym["word"] for synonym in response.json()]
+
+        if not synonyms:
+            for syn in wordnet.synsets(word):
+                for lemma in syn.lemmas():
+                    synonyms.append(lemma.name())
+                out: List[str] = []
+
+        out: List[str] = []
+        seen: set[str] = set()
+        for s in synonyms:
+            s_norm = s.lower().strip()
+            if not s_norm or s_norm == word.lower().strip():
+                continue
+            if s_norm in seen:
+                continue
+            seen.add(s_norm)
+            out.append(s)
+
+        if not out:
+            raise ValueError("No synonyms found")
+        return out
+    
+    def _clean_word(self, word: str) -> str:
+        return "".join(ch for ch in word if ch not in string.punctuation)
+
+    def _pick_long_word(self, sentence: str, min_len: int = 6) -> str:
+        words = [self._clean_word(w) for w in sentence.split()]
+        words = [w for w in words if len(w) >= min_len]
+        if not words:
+            raise ValueError("No suitable long word in sentence")
+        return random.choice(words)
+    
+    def generate_exercise_3(self, sentence: str) -> Exercise:
+        word = self._pick_long_word(sentence, min_len=6)
+        synonyms = self.get_synonym(word)
+
         letters = list(word)
         random.shuffle(letters)
-        mixed_word = ''.join(letters)
-        highlighted_sentence = sentence.replace(word, 
-                                                f"<strong>{mixed_word}</strong>")
-        return highlighted_sentence
-    def generate_exercise_3(self) -> dict:
-        doc = self.nlp(self.txt)
-        sentences = [sent.text for sent in doc.sents]
-        word, sentence = self.get_random_word(sentences)
-        synonym = self.get_synonym(word)
-        return {
-            "title": "Find the original word in the sentence: ",
-            "question": self.shuffle_and_highlight_word(sentence, word),
-            "options": synonym[:3],
-            "answer": word
-        }
+        mixed_word = "".join(letters)
+        question = sentence.replace(word, f"<strong>{mixed_word}</strong>")
 
-    def generate_exercise_4(self) -> dict:
-        doc = self.nlp(self.txt)
-        sentences = [sent for sent in doc.sents if sent.text.strip().endswith('?')]
-        if not sentences:
-            raise ValueError("В тексте нет вопросительных предложений для упражнения 4.")
-        question = random.choice(sentences)
-        words = question.text.split()
-        random.shuffle(words)
-        sentence = ' '.join(words)
+        return Exercise(
+            title="Find the original word in the sentence",
+            question=question,
+            options=synonyms[:3],
+            answer=word,
+            level_sentence=sentence,
+        )
+
+
+    def generate_exercise_4(self, sentence: str) -> Exercise:
+        words = sentence.split()
+        if len(words) < 3:
+            raise ValueError("Sentence too short for rearrange")
+
+        shuffled = words[:]
+        random.shuffle(shuffled)
+        question = " ".join(shuffled)
         
-        return {
-            "title": "Rearrange the sentence",
-            "question": sentence,
-            "answer": question.text
-        }
+        return Exercise(
+            title="Rearrange the sentence",
+            question=question,
+            options=None,
+            answer=sentence,
+            level_sentence=sentence,
+        )
+
+ExerciseFactory = Callable[[str], Exercise]
+
+def _build_with_sentence_fallback(
+    sentences: Sequence[str],
+    factory: ExerciseFactory,
+) -> Exercise:
+    """
+    Пробуем сгенерировать упражнение на каждом предложении по очереди
+    """
+    last_err: Optional[Exception] = None
+    for s in sentences:
+        s = (s or "").strip()
+        if not s:
+            continue
+        try:
+            return factory(s)
+        except Exception as e:
+            last_err = e
+            continue
+
+    raise RuntimeError(f"Failed to build exercise with provided sentences: {last_err!r}")
+
+
+def generate_4_exercises_from_selected_sentences(
+    model: Model,
+    selected_sentences: Sequence[str],
+) -> List[Exercise]:
+
+    pool = [s.strip() for s in selected_sentences if (s or "").strip()]
+    if not pool:
+        raise ValueError("No sentences were provided for generation")
+
+    def shuffled_pool() -> List[str]:
+        tmp = pool[:]
+        random.shuffle(tmp)
+        return tmp
+
+    ex1 = _build_with_sentence_fallback(shuffled_pool(), model.generate_exercise_1)
+    ex2 = _build_with_sentence_fallback(shuffled_pool(), model.generate_exercise_2)
+    ex3 = _build_with_sentence_fallback(shuffled_pool(), model.generate_exercise_3)
+    ex4 = _build_with_sentence_fallback(shuffled_pool(), model.generate_exercise_4)
+
+    return [ex1, ex2, ex3, ex4]
 
 
 text = """

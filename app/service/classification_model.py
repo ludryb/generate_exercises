@@ -44,7 +44,7 @@ class CoralCEFRModel:
         k = len(self.cefr_labels)
         if len(self.models) != k - 1:
             raise ValueError(
-                f"CORAL expects K-1 models for K labels: got models={len(self.models)} for K={k}"
+                f"CORAL expects K-1 models for K labels, got models={len(self.models)} for K={k}"
             )
         if not (0.0 <= float(self.threshold) <= 1.0):
             raise ValueError(f"threshold must be in [0, 1], got {self.threshold}")
@@ -53,7 +53,8 @@ class CoralCEFRModel:
         X_full = np.asarray(X_full)
         if X_full.ndim != 2:
             raise ValueError(f"X_full must be 2D array, got shape={X_full.shape}")
-        if self.expected_feature_dim is not None and X_full.shape[1] != self.expected_feature_dim:
+        if (self.expected_feature_dim is not None and 
+            X_full.shape[1] != self.expected_feature_dim):
             raise ValueError(
                 f"Unexpected feature dim: got {X_full.shape[1]}, expected {self.expected_feature_dim}"
             )
@@ -69,7 +70,7 @@ class CoralCEFRModel:
         proba = np.empty((n_samples, num_thr), dtype=np.float32)
         for k, clf in enumerate(self.models):
             if not hasattr(clf, "classes_"):
-                raise ValueError(f"Model at index {k} looks unfitted (missing classes_)")
+                raise ValueError(f"Model at index {k} looks unfitted (missing classes)")
             proba[:, k] = clf.predict_proba(X_sc)[:, 1].astype(np.float32, copy=False)
 
         preds = (proba > float(self.threshold)).sum(axis=1)
@@ -124,23 +125,50 @@ class SentencePredictionService:
         self.batch_size = batch_size
         self.sentence_limit = sentence_limit
 
-        if self.model.expected_feature_dim is not None and self.feature_extractor.feature_dim != self.model.expected_feature_dim:
+        if (self.model.expected_feature_dim is not None and 
+            self.feature_extractor.feature_dim != self.model.expected_feature_dim):
             raise ValueError(
                 "Feature dim mismatch between extractor and model: "
                 f"extractor={self.feature_extractor.feature_dim}, model_expected={self.model.expected_feature_dim}"
             )
 
-    def select_sentences(self, sentences, target_level, limit=4):
-        target_hits = []
-        for batch in chunk(sentences, self.batch_size):
-            X = self.extractor.transform(batch)
+    def select_sentences(
+            self, 
+            sentences: Sequence[str], 
+            target_level: str, 
+            limit: int = 4
+        ) -> List[str]:
+        
+        if limit < 1:
+            raise ValueError("limit must be >= 1")
+        if not sentences:
+            return []
+
+        target_idx = self.model.label_index(target_level)
+        fallback_idx = max(target_idx - 1, 0)
+
+        target_hits: List[str] = []
+        fallback_hits: List[str] = []
+
+        for batch in chunk(list(sentences), self.batch_size):
+            X = self.feature_extractor.transform(batch)
             y = self.model.predict(X)
+
             for i, sent in enumerate(batch):
-                if self.model.cefr_labels[int(y[i])] == target_level:
+                lvl_id = int(y[i])
+                if lvl_id == target_idx:
                     target_hits.append(sent)
                     if len(target_hits) >= limit:
-                        return target_hits
-        return target_hits
+                        return target_hits[:limit]
+                elif lvl_id == fallback_idx and len(target_hits) < limit:
+                    # collect fallback candidates
+                    fallback_hits.append(sent)
+
+        if len(target_hits) >= limit:
+            return target_hits[:limit]
+
+        need = limit - len(target_hits)
+        return target_hits + fallback_hits[:need]
 
 
     def _classify_batch(self, batch: List[Tuple[int, str]]) -> List[PredictionResult]:
