@@ -16,22 +16,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt /app/
 
-# Каталоги данных (кэш моделей)
-ENV GENSIM_DATA_DIR=/app/gensim_data
-ENV STANZA_RESOURCES_DIR=/app/stanza_data
-ENV NLTK_DATA=/app/nltk_data
+# не в /app чтобы bind mount не затирал
+ENV GENSIM_DATA_DIR=/usr/share/gensim_data
+ENV STANZA_RESOURCES_DIR=/usr/share/stanza_data
+ENV NLTK_DATA=/usr/share/nltk_data
 
 RUN mkdir -p "$GENSIM_DATA_DIR" "$STANZA_RESOURCES_DIR" "$NLTK_DATA"
 
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
-# gensim
-# RUN pip install gensim
-# en_core_web_trf.load()
+# spacy
 RUN python -m spacy download en_core_web_trf
-# # stanza.download('en')
-# RUN pip install stanza
+
+# stanza
 RUN python - <<'PY'
 import os, stanza
 stanza.download(
@@ -41,15 +39,34 @@ stanza.download(
     verbose=False
 )
 PY
-# # nltk.download('wordnet')
+
+# NLTK wordnet download + extract
 RUN python - <<'PY'
-import nltk
-nltk.download("wordnet", download_dir="/app/nltk_data", quiet=True, raise_on_error=True)
+import os, nltk, zipfile
+from pathlib import Path
+
+d = os.environ["NLTK_DATA"]
+nltk.download("wordnet", download_dir=d, quiet=True)
+
+corpora = Path(d) / "corpora"
+zip_path = corpora / "wordnet.zip"
+dst = corpora / "wordnet"
+dst.mkdir(parents=True, exist_ok=True)
+
+if not zip_path.exists():
+    raise RuntimeError(f"wordnet.zip not found at {zip_path}")
+
+with zipfile.ZipFile(zip_path, "r") as zf:
+    zf.extractall(dst)
+
+import nltk.data
+if d not in nltk.data.path:
+    nltk.data.path.insert(0, d)
+nltk.data.find("corpora/wordnet")
+print("WordNet ready:", dst.exists())
 PY
 
-# # api.load('glove-wiki-gigaword-100')
-# # RUN python -c "import os; os.environ['GENSIM_DATA_DIR'] = os.getenv('GENSIM_DATA_DIR'); \
-# # import gensim.downloader as api; api.load('glove-wiki-gigaword-100', return_path=True)"
+# gensim glove 
 RUN python - <<'PY'
 import os
 os.environ["GENSIM_DATA_DIR"] = os.environ["GENSIM_DATA_DIR"]
@@ -64,7 +81,6 @@ RUN chmod +x /app/entrypoint.sh
 
 EXPOSE 8080
 
-COPY . /app
+# COPY . /app
 
 ENTRYPOINT ["/app/entrypoint.sh"]
-

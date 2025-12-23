@@ -3,11 +3,15 @@ import random
 import requests
 import nltk
 import string
+import logging
 
 from dataclasses import dataclass
 from typing import Optional, List, Callable, Sequence
 from nltk.corpus import wordnet
+from requests.exceptions import RequestException
 from service.nlp_pipeline import get_nlp_tokenize
+from service.nltk_utils import ensure_wordnet
+from service.nltk_utils import ensure_wordnet
 
 os.environ['GENSIM_DATA_DIR'] = '/app/gensim_data'
 
@@ -15,23 +19,7 @@ _STANZA_TOKENIZE = None
 _SPACY_NLP = None
 _WORD2VEC = None
 _RESOURCES_READY = False
-
-def _ensure_nltk_resources() -> None:
-    try:
-        nltk.data.find("corpora/wordnet")
-    except LookupError as e:
-        data_dir = os.getenv("NLTK_DATA", "/usr/share/nltk_data")
-        os.makedirs(data_dir, exist_ok=True)
-        if data_dir not in nltk.data.path:
-            nltk.data.path.append(data_dir)
-        try:
-            nltk.download("wordnet", download_dir=data_dir, quiet=True, raise_on_error=True)
-            nltk.download("omw-1.4", download_dir=data_dir, quiet=True, raise_on_error=True)
-            nltk.data.find("corpora/wordnet")
-        except Exception as dl_e:
-            raise RuntimeError(
-                f"NLTK resource wordnet is missing (tried download to {data_dir})"
-            ) from dl_e
+logger = logging.getLogger(__name__)
 
 
 def warmup_exercise_resources() -> None:
@@ -42,7 +30,7 @@ def warmup_exercise_resources() -> None:
 
     if _RESOURCES_READY:
         return
-    _ensure_nltk_resources()
+    ensure_wordnet(raise_on_error=True, copy_bundled=True)
     _STANZA_TOKENIZE = get_nlp_tokenize()
     import en_core_web_trf
     _SPACY_NLP = en_core_web_trf.load()
@@ -159,17 +147,31 @@ class Model:
         )
     
     def get_synonym(self, word: str) -> list:
-        response = requests.get(f"https://api.datamuse.com/words?rel_syn={word}",
-                                timeout=10)
         synonyms: List[str] = []
-        if response.status_code == 200:
-            synonyms = [synonym["word"] for synonym in response.json()]
+        try:
+            response = requests.get(
+                f"https://api.datamuse.com/words?rel_syn={word}",
+                timeout=5,
+            )
+            if response.status_code == 200:
+                synonyms = [synonym["word"] for synonym in response.json()]
+            else:
+                logger.warning(
+                    "Datamuse returned status %s for word=%s, using WordNet fallback",
+                    response.status_code,
+                    word,
+                )
+        except RequestException as exc:
+            logger.warning(
+                "Datamuse unavailable for word=%s, using WordNet fallback: %s",
+                word,
+                exc,
+            )
 
         if not synonyms:
             for syn in wordnet.synsets(word):
                 for lemma in syn.lemmas():
                     synonyms.append(lemma.name())
-                out: List[str] = []
 
         out: List[str] = []
         seen: set[str] = set()

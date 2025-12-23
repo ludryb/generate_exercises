@@ -21,9 +21,10 @@ echo "POSTGRES_HOST=${POSTGRES_HOST}"
 echo "POSTGRES_PORT=${POSTGRES_PORT}"
 echo "POSTGRES_DB=${POSTGRES_DB}"
 echo "POSTGRES_USER=${POSTGRES_USER}"
+
 # until pg_isready -h "${POSTGRES_HOST:-gen_ex_postgres}" -p "${POSTGRES_PORT:-5432}" -U "${POSTGRES_USER:-admin}"; do
 until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER"; do
-  >&2 echo "  ▸ PostgreSQL is unavailable – sleeping"
+  >&2 echo " —> PostgreSQL is unavailable – sleeping"
   sleep 1
 done
 
@@ -47,7 +48,6 @@ else
   exec "$@"
 fi
 
-if [ "$SKIP_INIT_DB" != "1" ]; then init_db; fi
 # Не забыть запускать вот эту херню, чтобы ямл скопировал поведение с хоста 
 # и не пришлось отключать монтирование наружу для апа
 # chmod +x ./app/entrypoint.sh

@@ -1,3 +1,8 @@
+x-ml-cache-env: &ml_cache_env
+  NLTK_DATA: "/usr/share/nltk_data"
+  STANZA_RESOURCES_DIR: "/usr/share/stanza_data"
+  GENSIM_DATA_DIR: "/usr/share/gensim_data"
+
 services:
   app:
     build: 
@@ -8,7 +13,7 @@ services:
     env_file:
       - .env
     environment:
-      - NLTK_DATA=/usr/share/nltk_data
+      <<: *ml_cache_env
     ports:
       - "8080:8080"
     volumes:
@@ -105,6 +110,8 @@ services:
     build:
       context: ./app
       dockerfile: ./Dockerfile
+    environment:
+      <<: *ml_cache_env
     container_name: gen_ex_telegram_bot
     restart: unless-stopped
     env_file:
@@ -126,7 +133,7 @@ services:
     environment: 
       SKIP_INIT_DB: "1"
       RUN_SMOKE: "0"
-      NLTK_DATA: "app/nltk_data"
+      <<: *ml_cache_env
     # container_name: gen_ex_worker
     restart: unless-stopped
     env_file:
@@ -157,3 +164,4 @@ networks:
 volumes:
   db_data:
   rabbit_data:
+
