@@ -5,9 +5,9 @@ import nltk
 import string
 
 from dataclasses import dataclass
-from typing import Optional, List, Callable
-
-from nlp_pipeline import get_nlp_tokenize
+from typing import Optional, List, Callable, Sequence
+from nltk.corpus import wordnet
+from service.nlp_pipeline import get_nlp_tokenize
 
 os.environ['GENSIM_DATA_DIR'] = '/app/gensim_data'
 
@@ -20,9 +20,18 @@ def _ensure_nltk_resources() -> None:
     try:
         nltk.data.find("corpora/wordnet")
     except LookupError as e:
-        raise RuntimeError(
-            "NLTK resource wordnet is missing"
-        ) from e
+        data_dir = os.getenv("NLTK_DATA", "/usr/share/nltk_data")
+        os.makedirs(data_dir, exist_ok=True)
+        if data_dir not in nltk.data.path:
+            nltk.data.path.append(data_dir)
+        try:
+            nltk.download("wordnet", download_dir=data_dir, quiet=True, raise_on_error=True)
+            nltk.download("omw-1.4", download_dir=data_dir, quiet=True, raise_on_error=True)
+            nltk.data.find("corpora/wordnet")
+        except Exception as dl_e:
+            raise RuntimeError(
+                f"NLTK resource wordnet is missing (tried download to {data_dir})"
+            ) from dl_e
 
 
 def warmup_exercise_resources() -> None:

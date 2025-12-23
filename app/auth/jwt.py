@@ -29,7 +29,7 @@ def create_access_token(user: dict, expires_delta: timedelta | None = None):
 
 def verify_token(token: str):
     try:
-        payload = jwt.decode(token, SECRET_TOKEN_KEY, ALGORITHM)
+        payload = jwt.decode(token, SECRET_TOKEN_KEY, algorithms=[ALGORITHM])
         logger.info(f"Verified token payload: {payload}")
         return payload
     except JWTError as e:

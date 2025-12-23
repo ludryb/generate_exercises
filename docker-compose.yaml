@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      - NLTK_DATA=/usr/share/nltk_data
     ports:
       - "8080:8080"
     volumes:
@@ -81,9 +83,10 @@ services:
     env_file:
       - .env
     environment:
+      POSTGRES_HOST: ${POSTGRES_HOST}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB} 
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "5432:5432"
     volumes:
@@ -120,6 +123,10 @@ services:
       dockerfile: ./Dockerfile
     deploy: 
       replicas: 3
+    environment: 
+      SKIP_INIT_DB: "1"
+      RUN_SMOKE: "0"
+      NLTK_DATA: "app/nltk_data"
     # container_name: gen_ex_worker
     restart: unless-stopped
     env_file:

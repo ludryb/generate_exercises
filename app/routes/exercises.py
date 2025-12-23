@@ -6,13 +6,15 @@ import uuid
 from aio_pika import connect_robust, Message
 from datetime import datetime
 from fastapi import APIRouter, UploadFile, Depends, HTTPException, File, Request
+from fastapi import Form
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 from starlette.responses import RedirectResponse, JSONResponse
+from typing import Literal
 
 from database.database import get_session
 from models.models import BaseUser, Exercise, Action
-from routes.user import get_current_user
+from routes.deps import get_current_user
 
 
 RABBITMQ_USER=os.getenv('RABBITMQ_USER', 'guest')
@@ -24,12 +26,13 @@ logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 templates = Jinja2Templates(directory="views")
-
+CEFRLevel = Literal["A1","A2","B1","B2","C1","C2"]
 
 # Добавление упражнений в очередь
 # Это продюсер, который отправляет сообщение в очередь
 @router.post('/exercises')
 async def enqueue_exercise(file: UploadFile = File(...),
+                           target_level: CEFRLevel = Form(...), 
                            user: BaseUser = Depends(get_current_user)):
 
     if file.content_type != 'text/plain':
@@ -46,6 +49,7 @@ async def enqueue_exercise(file: UploadFile = File(...),
         Message(json.dumps({
             "user_id": user.id,
             "input": text,
+            "target_level": target_level,
             "task_id": task_id
         }).encode()),
         routing_key=RABBITMQ_QUEUE
@@ -57,7 +61,7 @@ async def enqueue_exercise(file: UploadFile = File(...),
                 user_id=user.id,
                 action_type="task_enqueued",
                 role=user.role,
-                input=json.dumps({"task_id": task_id}),
+                input=json.dumps({"task_id": task_id, "target_level": target_level}),
                 time=datetime.now()
             )
         )

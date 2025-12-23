@@ -9,7 +9,7 @@ from sentence_transformers import SentenceTransformer
 from pathlib import Path
 from typing import Mapping
 
-from nlp_pipeline import get_nlp_tokenize_pos_lemma
+from service.nlp_pipeline import get_nlp_tokenize_pos_lemma
 
 
 MODULE_DIR = Path(__file__).resolve().parent

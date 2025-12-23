@@ -120,7 +120,7 @@
                             <ul style="list-style: none; padding-left: 0;">
                                 {% for txn in entry.transactions %}
                                     <li style="margin-bottom: 8px;">
-                                        <span>{{ txn.created_at }} — </span>
+                                        <span>{{ txn.time }} — </span>
                                         <span style="font-weight: 600;">{{ txn.amount }} credits</span>
                                         {% if txn.type == "deposit" %}
                                             <span style="color: green;"> — {{ txn.type }}</span>

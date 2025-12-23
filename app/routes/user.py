@@ -1,57 +1,38 @@
 import logging
 import json
 
-from fastapi import APIRouter, Depends, HTTPException, status, Form
-from sqlmodel import Session, select
-
-from auth.auth import authenticate_combined
+from fastapi import APIRouter, Depends, Form
+from sqlmodel import Session
 from database.database import get_session
 from models.models import BaseUser
-from service.business import Client
-
+from service.business import Client, Balance
+from routes.deps import get_client_user, get_current_user
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
 
 router = APIRouter(prefix="/users")
 
-
-def get_current_user(
-        session: Session = Depends(get_session),
-        token_dict: dict = Depends(authenticate_combined),
-) -> 'BaseUser | None':
-    id = token_dict.get('sub')
-    logger.info(f"Token payload: {token_dict}")
-    if not id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="Invalid token")
-    user = session.exec(select(BaseUser).where(BaseUser.id == id)).first()
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="User not found")
-    logger.info(f"Token payload: {token_dict}")
-    return user
-
-
-def get_client(user: BaseUser = Depends(get_current_user)) -> Client:
-    return Client(user=user)
-
 # Операции с балансом
-@router.get('/balance')
-def get_balance(session: Session = Depends(get_session),
-                client: Client = Depends(get_client)):
-    return client.view_balance(session)
+@router.get("/balance")
+def get_balance(
+    session: Session = Depends(get_session),
+    user: BaseUser = Depends(get_current_user),
+):
+    return Balance.check_balance(user.id, user.role, session)
 
-@router.post('/credits')
-def add_credits(amount: int = Form(...), session: Session = Depends(get_session),
-            client: Client = Depends(get_client)):
-    return client.add_credits(amount, session)
-
+@router.post("/credits")
+def add_credits(
+    amount: int = Form(...),
+    session: Session = Depends(get_session),
+    user: BaseUser = Depends(get_current_user),
+):
+    return Balance.deposit(user.id, amount, user.role, session)
 
 # История действий
 @router.get('/exercises-history-with-cost')
 def exercises_history_with_cost(session: Session = Depends(get_session),
-                       client: Client = Depends(get_client)):
+                       client: Client = Depends(get_client_user)):
     
     raw_with_cost = client.view_exercise_history_with_cost(session)
     history_with_cost = []
@@ -69,7 +50,7 @@ def exercises_history_with_cost(session: Session = Depends(get_session),
 
 @router.get('/exercises-history')
 def exercises_history(session: Session = Depends(get_session),
-                        client: Client = Depends(get_client)):
+                        client: Client = Depends(get_client_user)):
     try:
         raw_history = client.view_exercise_history(session)
         history = []

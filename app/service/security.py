@@ -1,6 +1,6 @@
 from passlib.context import CryptContext
 
-PWD = CryptContext(schemes=["bcrypt"], deprecated="auto")
+PWD = CryptContext(schemes=["bcrypt_sha256", "bcrypt"], deprecated="auto")
 
 def hash_password(password: str) -> str:
     return PWD.hash(password)

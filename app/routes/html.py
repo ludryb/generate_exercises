@@ -1,15 +1,19 @@
-# routes/html.py
-from fastapi import APIRouter, Request, Depends, HTTPException
+import json
+import logging
+
+from fastapi import APIRouter, Request, Depends
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
 
 from database.database import get_session
 from models.models import BaseUser
-from service.business import Admin
+from service.business import Admin, Balance, Client
 from routes.admin import get_admin
-from routes.user import get_client, get_balance, exercises_history, exercises_history_with_cost
+from routes.deps import get_current_user, get_client_user
 
 
+logger = logging.getLogger(__name__)
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter(tags=["html"])
 templates = Jinja2Templates(directory="views")
@@ -21,44 +25,78 @@ def index(request: Request):
 
 
 @router.get("/dashboard")
-def dashboard(request: Request, 
-              session: Session = Depends(get_session), 
-              user: BaseUser = Depends(get_client)):
-    
-    balance = get_balance(session, user)
+def dashboard(
+    request: Request,
+    session: Session = Depends(get_session),
+    user: BaseUser = Depends(get_current_user),
+    client: Client = Depends(get_client_user),
+):
+    balance = Balance.check_balance(user.id, user.role, session)
     try:
-        history = exercises_history(session, user)
+        raw_history = client.view_exercise_history(session)
     except ValueError:
-        history = []
+        raw_history = []
+
+    history: list[dict] = []
+    for e in raw_history:
+        if not getattr(e, "content", None):
+            logger.warning("Пустой content в Exercise id=%s", getattr(e, "id", None))
+            continue
+        try:
+            history.append(json.loads(e.content))
+        except Exception as ex:
+            logger.warning("Некорректный JSON в Exercise id=%s: %s", getattr(e, "id", None), ex)
 
     try:
-        history_with_cost = exercises_history_with_cost(session, user)
+        raw_with_cost = client.view_exercise_history_with_cost(session)
     except ValueError:
-        history_with_cost = []
+        raw_with_cost = []
 
-    return templates.TemplateResponse("dashboard.html", {
-        "request": request,
-        "user": user,
-        "balance": balance,
-        "exercises": history,
-        "exercises_with_cost": history_with_cost
-    })
+    history_with_cost: list[dict] = []
+    for item in raw_with_cost:
+        try:
+            parsed = json.loads(item["output"])
+            parsed["cost"] = item.get("cost")
+            parsed["time"] = item.get("time")
+            parsed["input"] = (item.get("input") or "")[:100] + "..."
+            history_with_cost.append(parsed)
+        except Exception as ex:
+            logger.warning("Ошибка при обработке истории со стоимостью: %s", ex)
+
+    return templates.TemplateResponse(
+        "dashboard.html",
+        {
+            "request": request,
+            "user": user,
+            "balance": balance,
+            "exercises": history,
+            "exercises_with_cost": history_with_cost,
+        },
+    )
+
 
 @router.get("/admin_dashboard")
-def admin_dashboard(request: Request, 
-                    session: Session = Depends(get_session), 
-                    admin: BaseUser = Depends(get_admin)):
-    
-    clients = session.exec(select(BaseUser).where(BaseUser.role == 'client')).all()
+def admin_dashboard(
+    request: Request,
+    session: Session = Depends(get_session),
+    admin: Admin = Depends(get_admin),
+):
+
+    clients = session.exec(select(BaseUser).where(BaseUser.role == "client")).all()
     transactions = []
     for cl in clients:
-        transactions.append({
-            'client_id': cl.id,
-            'transactions': admin.view_client_transactions(cl.id, session)
-        })
+        transactions.append(
+            {
+                "client_id": cl.id,
+                "transactions": admin.view_client_transactions(cl.id, session),
+            }
+        )
 
-    return templates.TemplateResponse("admin_dashboard.html", {
-        "request": request,
-        "user": admin,
-        "client_transactions": transactions
-    })
+    return templates.TemplateResponse(
+        "admin_dashboard.html",
+        {
+            "request": request,
+            "user": admin,
+            "client_transactions": transactions,
+        },
+    )

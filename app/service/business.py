@@ -4,7 +4,7 @@
 платные/бесплатные юзеры, бонуснные баллы, генерация на Celery
 """
 
-from typing import Optional, Union
+from typing import Optional, Union, Sequence, Callable
 from datetime import datetime
 from sqlmodel import Session, select
 import json
@@ -13,20 +13,31 @@ from service.security import hash_password, verify_password
 from models.models import BaseUser, Transaction, Action, Exercise
 from service.exercise_model import Model
 from auth.jwt import create_access_token
+from service.exercise_model import generate_4_exercises_from_selected_sentences
+from service.nlp_pipeline import get_nlp_tokenize
+from service.classification_model import SentencePredictionService
 
-
+ClientFactory = Callable[[BaseUser], "Client"]
 
 class ExerciseGenerator:
     """
-    генерация всех упражнений (аналог prediction)
+    Генерация 4 упражнений из пула предложений (target + fallback)
     """
-    def generate_exercises(self, text: str) -> list[tuple[str, dict]]: 
+    def generate_exercises(self, 
+                           text: str, 
+                           selected_sentences: Sequence[str]
+    ) -> list[tuple[str, dict]]:
+        
         model = Model(text)
+        exercises = generate_4_exercises_from_selected_sentences(
+            model, 
+            selected_sentences
+        )
         return [
-            ('exercises_1', model.generate_exercise_1()),
-            ('exercises_2', model.generate_exercise_2()),
-            ('exercises_3', model.generate_exercise_3()),
-            ('exercises_4', model.generate_exercise_4()),
+            ("exercises_1", exercises[0].__dict__),
+            ("exercises_2", exercises[1].__dict__),
+            ("exercises_3", exercises[2].__dict__),
+            ("exercises_4", exercises[3].__dict__),
         ]
 
 
@@ -34,18 +45,41 @@ class Client:
     """	
     генерация упражнений, списание средств, логирование действий
     """
-    def __init__(self, user: BaseUser) -> None:
+    def __init__(
+            self, 
+            user: BaseUser,
+            *,
+            sentence_selector: SentencePredictionService,
+            exercise_generator: ExerciseGenerator | None = None,
+            cost_per_request: int = 10,
+        ) -> None:
         self.user = user
-        self.exercise_generator = ExerciseGenerator()
-        self.cost_per_request = 10
+        self.sentence_selector = sentence_selector
+        self.exercise_generator = exercise_generator or ExerciseGenerator()
+        self.cost_per_request = cost_per_request
 
-    def get_exercises(self, sentences: str, session: Session, task_id: str) -> list[Exercise]:
+    def get_exercises(
+            self,
+            text: str,
+            target_level: str,
+            session: Session,
+            task_id: str,
+        ) -> list[Exercise]:
+
         price = self.cost_per_request
         current_balance = self.view_balance(session)
+
         if current_balance < price:
             raise ValueError('Недостаточно средств')
         
-        generated = self.exercise_generator.generate_exercises(sentences)
+        nlp = get_nlp_tokenize()
+        doc = nlp(text)
+        sentences = [s.text.strip() for s in doc.sentences if s.text and s.text.strip()]
+        selected = self.sentence_selector.select_sentences(sentences, target_level, limit=4)
+
+        if not selected:
+            raise ValueError("Не удалось подобрать предложения нужного уровня")
+        generated = self.exercise_generator.generate_exercises(text, selected)
         transaction = Transaction(
             user_id=self.user.id,
             amount=price,
@@ -72,7 +106,11 @@ class Client:
                 transaction_id=transaction.id,
                 action_type='exercise_created',
                 role=self.user.role,
-                input=sentences,
+                input=json.dumps({
+                    "text": text,
+                    "target_level": target_level,
+                    "selected_sentences": selected,
+                }),
                 output=json.dumps({
                     "task_type": task_type,
                     "content": content
@@ -93,8 +131,6 @@ class Client:
         ex = session.exec(
             select(Exercise).where(Exercise.user_id == self.user.id)
         ).all()
-        if not ex:
-            raise ValueError(f"История упражнений отсутсвует")
         return ex
 
     def view_exercise_history_with_cost(self, session: Session) -> list[dict]:
@@ -172,6 +208,8 @@ class UserManager:
     """
     управление регистрацией, сохранение и загрузкой, входом пользователей
     """
+    def __init__(self, client_factory: ClientFactory) -> None:
+        self.client_factory = client_factory
 
     def _find_user_by_email(self, email: str, session: Session) -> Optional[BaseUser]:
         user = session.exec(select(BaseUser).where(BaseUser.email == email)).first()
@@ -190,10 +228,9 @@ class UserManager:
         if role not in ("client", "admin"):
             raise ValueError("Недопустимая роль")
 
-        hashed_pw = hash_password(password)
         user = BaseUser(name=name, 
                         email=email, 
-                        password=hashed_pw, 
+                        password=hash_password(password), 
                         phone_number=phone_number,
                         role=role, 
                         )
@@ -210,13 +247,9 @@ class UserManager:
             )
             session.add(tn)
 
-        # Определяем возвращаемый объект и тип действия
-        user_obj = Client(user) if role == "client" else Admin(user)
-        action_type = "register_admin" if role == "admin" else "register"
-
         action = Action(
             user_id=user.id,
-            action_type=action_type,
+            action_type="register_admin" if role == "admin" else "register",
             role=role,
             input=json.dumps([name, email]),
             output=json.dumps({"status": "registered"}),
@@ -224,7 +257,8 @@ class UserManager:
         )
         session.add(action)
         session.commit()
-        return user_obj
+    
+        return Admin(user) if role == "admin" else self.client_factory(user)
         
 
     def login(self, email: str, password: str, session: Session) -> dict:

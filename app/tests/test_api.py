@@ -186,6 +186,88 @@ def test_users_exercises_history_with_cost_parses_and_augments(api_app, api_clie
     assert "input" in data[0]
 
 
+def test_get_current_user_invalid_token_returns_401(api_app, api_client):
+    # Override token dependency to return a non-integer subject
+    from auth.auth import authenticate_combined as dep_authenticate_combined
+    api_app.dependency_overrides[dep_authenticate_combined] = lambda: {"sub": "abc"}
+
+    resp = api_client.get("/users/balance")
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "Invalid token"
+
+
+def test_get_current_user_missing_user_returns_401(api_app, api_client):
+    # Provide a valid integer user id that does not exist in DB
+    from auth.auth import authenticate_combined as dep_authenticate_combined
+    api_app.dependency_overrides[dep_authenticate_combined] = lambda: {"sub": 999999}
+
+    resp = api_client.get("/users/balance")
+    assert resp.status_code == 401
+    assert resp.json()["detail"] == "User not found"
+
+
+def test_users_exercises_history_returns_empty_on_client_error(api_app, api_client, api_users):
+    # If the underlying client raises, the endpoint should return an empty list
+    client_user, _ = api_users
+
+    class ErrClient:
+        def view_exercise_history(self, session):
+            raise RuntimeError("boom")
+
+    from routes import user as user_routes
+    api_app.dependency_overrides[user_routes.get_current_user] = lambda: client_user.user
+    api_app.dependency_overrides[user_routes.get_client] = lambda: ErrClient()
+
+    resp = api_client.get("/users/exercises-history")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_users_exercises_history_skips_empty_and_invalid_json(api_app, api_client, api_users):
+    # Items with empty content or invalid JSON should be skipped
+    client_user, _ = api_users
+
+    bad_empty = Exercise(content="")
+    bad_json = Exercise(content="{not-json}")
+    good = Exercise(content=json.dumps({"ok": 1}))
+
+    class FakeClient:
+        def view_exercise_history(self, session):
+            return [bad_empty, bad_json, good]
+
+    from routes import user as user_routes
+    api_app.dependency_overrides[user_routes.get_current_user] = lambda: client_user.user
+    api_app.dependency_overrides[user_routes.get_client] = lambda: FakeClient()
+
+    resp = api_client.get("/users/exercises-history")
+    assert resp.status_code == 200
+    assert resp.json() == [{"ok": 1}]
+
+
+def test_users_exercises_history_with_cost_clears_on_malformed_output(api_app, api_client, api_users):
+    # If any item has malformed JSON in output, the route resets the list to []
+    client_user, _ = api_users
+
+    raw_bad = {
+        "output": "{bad-json}",
+        "cost": 10,
+        "time": datetime.now().isoformat(),
+        "input": "x" * 150,
+    }
+
+    class FakeClient:
+        def view_exercise_history_with_cost(self, session):
+            return [raw_bad]
+
+    from routes import user as user_routes
+    api_app.dependency_overrides[user_routes.get_current_user] = lambda: client_user.user
+    api_app.dependency_overrides[user_routes.get_client] = lambda: FakeClient()
+
+    resp = api_client.get("/users/exercises-history-with-cost")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
 # ADMIN
 def test_admin_deposit_redirect(api_app, api_client, api_users, monkeypatch):
     client_user, admin_user = api_users

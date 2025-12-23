@@ -1,114 +1,140 @@
 import asyncio
 import json
 import os
-
-from aio_pika import connect_robust, IncomingMessage
-
-from sqlmodel import Session
-from database.database import get_engine
-from service.business import Client
-from models.models import BaseUser, Action
 from datetime import datetime
 
+from aio_pika import connect_robust, IncomingMessage
+from sqlmodel import Session
 
-RABBITMQ_USER = os.getenv('RABBITMQ_USER', 'guest')
-RABBITMQ_PASS = os.getenv('RABBITMQ_PASS', 'guest')
-RABBITMQ_QUEUE = os.getenv('RABBITMQ_QUEUE', 'queue_task')
+from database.database import get_engine
+from models.models import BaseUser, Action
+from service.business import Client, ExerciseGenerator
+from service.classification_model import SentencePredictionService, CoralCEFRModel
+from service.classification_features import ClassificationFeatureExtractor
+
+def _ensure_wordnet() -> None:
+    """Download NLTK wordnet at runtime if the mounted volume erased it."""
+    import nltk
+    data_dir = os.getenv("NLTK_DATA", "/usr/share/nltk_data")
+    os.makedirs(data_dir, exist_ok=True)
+    if data_dir not in nltk.data.path:
+        nltk.data.path.append(data_dir)
+    try:
+        nltk.data.find("corpora/wordnet")
+    except LookupError:
+        # wordnet + omw-1.4 (некоторые версии требуют обе)
+        nltk.download("wordnet", download_dir=data_dir, quiet=True, raise_on_error=True)
+        nltk.download("omw-1.4", download_dir=data_dir, quiet=True, raise_on_error=True)
+        nltk.data.find("corpora/wordnet")
+
+RABBITMQ_USER = os.getenv("RABBITMQ_USER", "guest")
+RABBITMQ_PASS = os.getenv("RABBITMQ_PASS", "guest")
+RABBITMQ_QUEUE = os.getenv("RABBITMQ_QUEUE", "queue_task")
 RABBITMQ_URL = f"amqp://{RABBITMQ_USER}:{RABBITMQ_PASS}@rabbitmq/"
 
-async def handle_message(message: IncomingMessage):
-    async with message.process():
-        print(f"[*] Received message: {message}")
-        try:
-            data = json.loads(message.body.decode())
-            print(f"[>>] Parsed data True")
+CEFR_MODEL_PATH = os.getenv("CEFR_MODEL_PATH", "artifacts/coral_cefr_model.pkl")
 
-            user_id = data['user_id']
-            
-            input_text = data['input']
-            task_id = data['task_id']
-            print(f"[>>] user_id={user_id}, task_id={task_id}")
+_cefr_model = CoralCEFRModel.load(CEFR_MODEL_PATH)
+_feature_extractor = ClassificationFeatureExtractor()
+_sentence_selector = SentencePredictionService(
+    model=_cefr_model,
+    feature_extractor=_feature_extractor,
+    batch_size=16,
+    sentence_limit=4,
+)
+
+_exercise_generator = ExerciseGenerator()
+
+_ensure_wordnet()
+
+async def handle_message(message: IncomingMessage) -> None:
+    async with message.process():
+        try:
+            data = json.loads(message.body.decode("utf-8"))
+
+            user_id = int(data["user_id"])
+            input_text = data["input"]
+            task_id = data["task_id"]
+            target_level = data["target_level"] 
             session = Session(get_engine())
             try:
                 user = session.get(BaseUser, user_id)
                 if not user:
-                    print(f"[!] User {user_id} not found")
                     return
+
                 # task started
+                session.add(Action(
+                    user_id=user.id,
+                    transaction_id=None,
+                    action_type="task_started",
+                    role=user.role,
+                    input=json.dumps({"task_id": task_id, "target_level": target_level}),
+                    output=None,
+                    time=datetime.utcnow(),
+                ))
+                session.commit()
+
+                client = Client(
+                    user,
+                    sentence_selector=_sentence_selector,
+                    exercise_generator=_exercise_generator,
+                )
+
+                client.get_exercises(
+                    text=input_text,
+                    target_level=target_level,
+                    session=session,
+                    task_id=task_id,
+                )
+
+                session.add(Action(
+                    user_id=user.id,
+                    transaction_id=None,
+                    action_type="task_succeeded",
+                    role=user.role,
+                    input=json.dumps({"task_id": task_id, "target_level": target_level}),
+                    output=None,
+                    time=datetime.utcnow(),
+                ))
+                session.commit()
+
+            except Exception as e:
+                session.rollback()
+                # task failed
                 try:
                     session.add(Action(
-                        user_id=user.id,
+                        user_id=user_id,
                         transaction_id=None,
-                        action_type="task_started",
-                        role=user.role,
-                        input=json.dumps({"task_id": task_id}),
-                        output=None,
+                        action_type="task_failed",
+                        role=user.role if "user" in locals() and user else None,
+                        input=json.dumps({"task_id": task_id, "target_level": target_level}),
+                        output=json.dumps({"error": str(e)}),
                         time=datetime.utcnow(),
                     ))
                     session.commit()
-                except Exception as log_err:
+                except Exception:
                     session.rollback()
-                    print(f"[log] failed to write Action(task_started): {log_err}")
-                client = Client(user)
-                try:
-                    client.get_exercises(input_text, session, task_id)
-                    # task succeeded
-                    try:
-                        session.add(Action(
-                            user_id=user.id,
-                            transaction_id=None,
-                            action_type="task_succeeded",
-                            role=user.role,
-                            input=json.dumps({"task_id": task_id}),
-                            output=None,
-                            time=datetime.utcnow(),
-                        ))
-                        session.commit()
-                    except Exception as log_err:
-                        session.rollback()
-                        print(f"[log] failed to write Action(task_succeeded): {log_err}")
-                    print(f"[+] Exercises generated for user {user_id}")
-                    session.commit()
-                except Exception as e:
-                    session.rollback()
-                    print(f"[X] Error while generating exercises: {e}")
-                    import traceback
-                    traceback.print_exc()
-                    # task failed
-                    try:
-                        session.add(Action(
-                            user_id=user_id,
-                            transaction_id=None,
-                            action_type="task_failed",
-                            role=user.role if 'user' in locals() and user else None,
-                            input=json.dumps({"task_id": task_id}),
-                            output=json.dumps({"error": str(e)}),
-                            time=datetime.utcnow(),
-                        ))
-                        session.commit()
-                    except Exception as log_err:
-                        session.rollback()
-                        print(f"[log] failed to write Action(task_failed): {log_err}")
-                    return
+                return
+
             finally:
                 session.close()
+
         except Exception as e:
+            # это ошибки парсинга/инфры
             print(f"[X] Error while handling message: {e}")
-            import traceback
-            traceback.print_exc()
 
 
-async def main():
-    print("[*]consumer.py STARTED")
+async def main() -> None:
     connection = await connect_robust(RABBITMQ_URL)
-    print('[*] Connected to RabbitMQ')
     channel = await connection.channel()
     await channel.set_qos(prefetch_count=1)
-    print('[*] Channel created')
-    queue = await channel.declare_queue(RABBITMQ_QUEUE, durable=True, auto_delete=False)
-    await queue.consume(handle_message, no_ack=False)
-    print('[^^] Worker is running...')
-    await asyncio.Future()
+    queue = await channel.declare_queue(RABBITMQ_QUEUE, durable=True)
+    await queue.consume(handle_message)
+    try:
+        await asyncio.Future()
+    finally:
+        await connection.close()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     asyncio.run(main())

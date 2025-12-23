@@ -4,7 +4,7 @@ from sqlmodel import Session
 
 from database.database import get_session
 from models.models import BaseUser, Transaction
-from routes.user import get_current_user
+from routes.deps import get_current_user
 from service.business import Admin
 
 
