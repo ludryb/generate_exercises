@@ -47,6 +47,7 @@ from pathlib import Path
 
 d = os.environ["NLTK_DATA"]
 nltk.download("wordnet", download_dir=d, quiet=True)
+nltk.download("cmudict", download_dir=d, quiet=True)
 
 corpora = Path(d) / "corpora"
 zip_path = corpora / "wordnet.zip"

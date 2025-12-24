@@ -124,14 +124,11 @@
 
       const res = await fetch('/exercises', {
         method: 'POST',
-        body: formData,
-        redirect: 'manual'
+        body: formData
       });
 
-      if (res.status === 303 || res.status === 302) {
-        const loc = res.headers.get('Location');
-        if (!loc) return alert("No redirect location from server");
-        window.location.href = new URL(loc, window.location.origin).toString();
+      if (res.redirected) {
+        window.location.href = res.url;
         return;
       }
 

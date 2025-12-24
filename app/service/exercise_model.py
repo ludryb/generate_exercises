@@ -73,7 +73,10 @@ class Model:
     """
     def __init__(self, text: str) -> None:
         self.txt = text
-        self.nlp = _STANZA_TOKENIZE or _get_spacy_nlp()
+        # Для работы с частями речи и разметкой используем spaCy,
+        # а stanza держим отдельно для задач, где нужна только токенизация.
+        self.spacy_nlp = _SPACY_NLP or _get_spacy_nlp()
+        self.nlp = self.spacy_nlp
         self.word2vec = _WORD2VEC or _get_word2vec()
         self.stanza_pipe = _STANZA_TOKENIZE or _get_stanza_tokenize()
 
@@ -118,14 +121,14 @@ class Model:
         return wrong_words
 
     def get_sentence_with_gap(self, text: str, verb: str) -> 'str | None':
-        for sent in self.nlp(text).sents:
+        for sent in self.spacy_nlp(text).sents:
             s = sent.text
             if verb in s:
                 return s.replace(verb, '___')
         return None
 
     def generate_exercise_2(self, sentence: str) -> Exercise:
-        doc = self.nlp(sentence)
+        doc = self.spacy_nlp(sentence)
         verbs = [token for token in doc if token.pos_ == 'VERB']
         
         if not verbs:
