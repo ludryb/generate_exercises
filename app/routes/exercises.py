@@ -2,6 +2,7 @@ import json
 import logging
 import os
 import uuid
+from io import BytesIO
 
 from aio_pika import connect_robust, Message
 from datetime import datetime
@@ -9,8 +10,11 @@ from fastapi import APIRouter, UploadFile, Depends, HTTPException, File, Request
 from fastapi import Form
 from fastapi.templating import Jinja2Templates
 from sqlmodel import Session, select
-from starlette.responses import RedirectResponse, JSONResponse
+from starlette.responses import RedirectResponse, JSONResponse, StreamingResponse
 from typing import Literal
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, ListFlowable, ListItem
 
 from database.database import get_session
 from models.models import BaseUser, Exercise, Action
@@ -135,5 +139,67 @@ async def get_task_result(
             logger.error("Bad exercise JSON (id=%s): %s", getattr(e, 'id', None), err)
             continue
     return templates.TemplateResponse("exercises.html", 
-                                      {"request": request, "exercises": parsed
+                                      {"request": request, "exercises": parsed,
+                                       "task_id": task_id
                                        })
+
+
+@router.get("/tasks/{task_id}/pdf")
+async def download_exercises_pdf(
+    task_id: str,
+    session: Session = Depends(get_session),
+):
+    exercises = session.exec(
+        select(Exercise).where(Exercise.task_id == task_id)
+    ).all()
+
+    if not exercises:
+        raise HTTPException(status_code=404, detail="Exercises for this task are not ready yet")
+
+    parsed = []
+    for e in exercises:
+        try:
+            parsed.append(json.loads(e.content))
+        except Exception as err:
+            logger.error("Bad exercise JSON (id=%s): %s", getattr(e, 'id', None), err)
+            continue
+
+    if not parsed:
+        raise HTTPException(status_code=500, detail="Unable to build PDF: invalid exercise data")
+
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter)
+    styles = getSampleStyleSheet()
+    story = [Paragraph(f"Exercises for task {task_id}", styles["Title"]), Spacer(1, 12)]
+
+    for idx, ex in enumerate(parsed, 1):
+        title = ex.get("title") or f"Exercise {idx}"
+        question = ex.get("question") or ""
+        options = ex.get("options") or []
+        # answer = ex.get("answer") or ""
+
+        story.append(Paragraph(f"{idx}. {title}", styles["Heading2"]))
+        if question:
+            story.append(Paragraph(str(question), styles["BodyText"]))
+            story.append(Spacer(1, 6))
+
+        if options:
+            story.append(Paragraph("Options:", styles["BodyText"]))
+            option_items = [
+                ListItem(Paragraph(str(opt), styles["BodyText"]))
+                for opt in options
+            ]
+            story.append(ListFlowable(option_items, bulletType="bullet"))
+            story.append(Spacer(1, 6))
+
+        story.append(Paragraph("Correct answer:", styles["BodyText"]))
+        # if answer:
+        #     story.append(Paragraph(str(answer), styles["BodyText"]))
+        story.append(Spacer(1, 12))
+
+    doc.build(story)
+    buffer.seek(0)
+
+    filename = f"exercises_{task_id}.pdf"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    return StreamingResponse(buffer, media_type="application/pdf", headers=headers)

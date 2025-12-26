@@ -17,6 +17,8 @@
     .btn { padding: 12px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; transition: background 0.3s, transform 0.2s; display: inline-block; margin-top: 12px; }
     .btn-primary { background: #4db6ac; color: #fff; }
     .btn-primary:hover { background: #00796b; transform: scale(1.03); }
+    .btn-secondary { background: #eef2f3; color: #2c3e50; border: 1px solid #d5dfe3; }
+    .btn-secondary:hover { background: #dce4e7; transform: scale(1.03); }
     .result-message { margin-top: 10px; font-weight: 700; }
     .form-check { margin-top: 8px; }
 
@@ -75,6 +77,11 @@
     </a>
 
     <h1 class="title">Generated Exercises</h1>
+    {% if task_id %}
+      <a href="/tasks/{{ task_id }}/pdf">
+        <button class="btn btn-secondary" style="margin-bottom: 20px;">Download PDF</button>
+      </a>
+    {% endif %}
 
     {% if exercises %}
       {% for ex in exercises %}
