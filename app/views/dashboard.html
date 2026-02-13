@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exercise Generator</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter','Segoe UI','Helvetica Neue',sans-serif; }
+    body { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f9f9f9; color: #333; padding: 24px; }
+    .container { background: rgba(255,255,255,0.8); padding: 35px; border-radius: 12px; backdrop-filter: blur(15px); box-shadow: 0 6px 20px rgba(0,0,0,0.1); max-width: 950px; width: 100%; }
+    .dashboard-wrapper { display: flex; justify-content: space-between; align-items: flex-start; gap: 30px; flex-wrap: nowrap; }
+    .left-column { flex: 1; min-width: 280px; }
+    .right-column { flex: 1; }
+    .title { font-size: 28px; margin-bottom: 20px; font-weight: 700; }
+    .upload-input { display: none; }
+    .file-name { font-size: 16px; color: #333; font-weight: 500; background: #f0f4c3; padding: 12px; border-radius: 8px; cursor: pointer; transition: background 0.3s, transform 0.2s; display: inline-block; }
+    .file-name:hover { background: #e6ee9c; transform: scale(1.02); }
+    .upload-button { padding: 12px; background: #4db6ac; border: none; border-radius: 8px; font-size: 16px; color: #fff; cursor: pointer; transition: background 0.3s, transform 0.2s; }
+    .upload-button:hover { background: #00796b; transform: scale(1.05); }
+    .file-format { font-size: 14px; color: #333; opacity: 0.6; font-style: italic; display: inline-block; margin-bottom: 8px; }
+    .dashboard-section { margin-bottom: 30px; text-align: left; }
+    .dashboard-section h2 { margin-bottom: 10px; font-size: 20px; }
+    .scrollable-column { max-height: 400px; overflow-y: auto; padding-right: 10px; width: 100%; min-width: 300px; flex: 1; }
+    .history-columns-wrapper { display: flex; flex-direction: row; gap: 20px; max-width: 100%; flex-wrap: wrap; }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1 class="title">Personal Dashboard</h1>
+
+    <div class="dashboard-wrapper">
+      <div class="left-column">
+        <div id="balance" class="dashboard-section">
+          <h2>Your Balance</h2>
+          <p id="balance-value">{{ balance }} credits</p>
+
+          <div style="margin-top: 20px;">
+            <label for="top-up-amount" style="font-size: 16px; font-weight: 600; margin-right: 10px;">Add credits:</label>
+            <form id="top-up-form" style="display: inline-block;">
+              <input type="number" id="top-up-amount" placeholder="Amount" min="5" step="5" required
+                     style="padding: 8px; border-radius: 6px; border: 1px solid #ccc; margin-right: 10px;">
+              <button type="submit" class="upload-button" style="padding: 8px 16px;">Top Up</button>
+            </form>
+          </div>
+        </div>
+
+        <div id="upload" class="dashboard-section">
+          <h2>Generate New Exercises</h2>
+          <span class="file-format">Supported format: .txt</span>
+
+          <form id="exercise-upload-form">
+            <label for="file-upload" class="file-name" id="file-name">Click to select a file</label>
+            <input class="upload-input" id="file-upload" type="file" name="file" accept=".txt">
+
+            <select id="target-level" name="target_level" required
+                    style="padding: 10px; border-radius: 8px; border: 1px solid #ccc; margin-top: 10px; width: 100%;">
+              <option value="A1">A1</option>
+              <option value="A2">A2</option>
+              <option value="B1" selected>B1</option>
+              <option value="B2">B2</option>
+              <option value="C1">C1</option>
+              <option value="C2">C2</option>
+            </select>
+
+            <button class="upload-button" type="submit" style="margin-top: 10px;">Generate</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="right-column">
+        <div class="history-columns-wrapper">
+          <div class="scrollable-column">
+            <div id="history" class="dashboard-section">
+              <h2>Exercise History</h2>
+              <ul>{% for item in exercises %}
+                <li>
+                  <strong>{{ item.title }}</strong><br>
+                  {{ item.question }}
+                  {% if item.options %}
+                  <ul>{% for opt in item.options %}<li>{{ opt }}</li>{% endfor %}</ul>
+                  {% endif %}
+                </li>
+              {% endfor %}</ul>
+            </div>
+          </div>
+
+          <div class="scrollable-column">
+            <div id="history-cost" class="dashboard-section">
+              <h2>Exercise History with Cost</h2>
+              <ul>{% for item in exercises_with_cost %}
+                <li>
+                  <strong>{{ item.title }}</strong> — {{ item.cost }} credits<br>
+                  {{ item.question }}
+                  {% if item.options %}
+                  <ul>{% for opt in item.options %}<li>{{ opt }}</li>{% endfor %}</ul>
+                  {% endif %}
+                  <small>From: {{ item.input }}</small><br>
+                  <small>Time: {{ item.time }}</small>
+                </li>
+              {% endfor %}</ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // ---------- Generate exercises (POST /exercises -> 303 to /tasks/{task_id}) ----------
+    document.getElementById('exercise-upload-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const input = document.getElementById('file-upload');
+      const file = input.files[0];
+      if (!file) return alert("Select a file first");
+
+      const targetLevel = document.getElementById('target-level').value;
+
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("target_level", targetLevel);
+
+      const res = await fetch('/exercises', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (res.redirected) {
+        window.location.href = res.url;
+        return;
+      }
+
+      if (!res.ok) {
+        let msg = "Request failed";
+        try {
+          const err = await res.json();
+          msg = err.detail ?? msg;
+        } catch (_) {}
+        alert("Error: " + msg);
+      }
+    });
+
+    document.getElementById('file-upload').addEventListener('change', function() {
+      const fileName = this.files[0] ? this.files[0].name : "Click to select a file";
+      document.getElementById('file-name').textContent = fileName;
+    });
+
+    // ---------- Top up balance (POST /users/credits + refresh /users/balance) ----------
+    document.getElementById("top-up-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const amountStr = document.getElementById("top-up-amount").value;
+      const amount = parseInt(amountStr, 10);
+      if (!amountStr || Number.isNaN(amount) || amount <= 0) {
+        return alert("Enter a valid amount.");
+      }
+
+      const formData = new FormData();
+      formData.append("amount", String(amount));
+
+      const res = await fetch("/users/credits", {
+        method: "POST",
+        body: formData
+      });
+
+      if (res.ok) {
+        alert("Balance topped up!");
+
+        const balanceRes = await fetch("/users/balance");
+        if (balanceRes.ok) {
+          const data = await balanceRes.json();
+          document.getElementById("balance-value").textContent = data + " credits";
+        }
+
+        document.getElementById("top-up-form").reset();
+      } else {
+        let msg = "Top-up failed";
+        try {
+          const err = await res.json();
+          msg = err.detail ?? msg;
+        } catch (_) {}
+        alert("Error: " + msg);
+      }
+    });
+  </script>
+</body>
+</html>

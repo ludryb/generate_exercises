@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Generated Exercises</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter','Segoe UI',sans-serif; }
+    body { display: flex; justify-content: center; align-items: center; background: #f9f9f9; color: #333; padding: 20px; }
+    .container { max-width: 820px; width: 100%; background: #fff; padding: 30px; border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+    .card { background: #fff; padding: 20px; border-radius: 10px; margin-bottom: 15px; transition: background 0.3s, transform 0.2s; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+    .card:hover { background: rgba(255,255,255,0.4); transform: scale(1.01); }
+    .card-title { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
+    .title { font-size: 26px; font-weight: 800; text-align: center; margin-bottom: 20px; }
+
+    .form-control { padding: 10px; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; width: 100%; margin-top: 10px; }
+    .btn { padding: 12px; font-size: 16px; border: none; border-radius: 8px; cursor: pointer; transition: background 0.3s, transform 0.2s; display: inline-block; margin-top: 12px; }
+    .btn-primary { background: #4db6ac; color: #fff; }
+    .btn-primary:hover { background: #00796b; transform: scale(1.03); }
+    .btn-secondary { background: #eef2f3; color: #2c3e50; border: 1px solid #d5dfe3; }
+    .btn-secondary:hover { background: #dce4e7; transform: scale(1.03); }
+    .result-message { margin-top: 10px; font-weight: 700; }
+    .form-check { margin-top: 8px; }
+
+    /* Drag & Drop */
+    .dd-wrap { margin-top: 12px; }
+    .dd-label { font-size: 13px; opacity: 0.75; margin-bottom: 8px; }
+    .drop-zone {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px;
+      min-height: 56px;
+      background: rgba(77,182,172,0.08);
+      border: 2px dashed rgba(77,182,172,0.35);
+      border-radius: 10px;
+    }
+    .word-bank {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px;
+      min-height: 56px;
+      background: rgba(0,0,0,0.03);
+      border: 1px solid rgba(0,0,0,0.08);
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+    .chip {
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: #fff;
+      border: 1px solid rgba(0,0,0,0.12);
+      cursor: grab;
+      user-select: none;
+      font-size: 14px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .chip:active { cursor: grabbing; }
+    .zone-hover { outline: 2px solid rgba(77,182,172,0.45); }
+    .mini-btn {
+      margin-top: 10px;
+      background: rgba(0,0,0,0.06);
+      border: 1px solid rgba(0,0,0,0.10);
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .mini-btn:hover { background: rgba(0,0,0,0.10); }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <a href="/dashboard" style="text-decoration:none;">
+      <button class="btn btn-primary" style="margin-bottom: 20px;">← Back to Dashboard</button>
+    </a>
+
+    <h1 class="title">Generated Exercises</h1>
+    {% if task_id %}
+      <a href="/tasks/{{ task_id }}/pdf">
+        <button class="btn btn-secondary" style="margin-bottom: 20px;">Download PDF</button>
+      </a>
+    {% endif %}
+
+    {% if exercises %}
+      {% for ex in exercises %}
+        {% set ex_idx = loop.index %}
+        {% set ex_title = (ex.title|string) if ex.title is not none else "" %}
+        {% set is_rearrange = (ex_title|lower) == "rearrange the sentence" %}
+
+        <div class="card">
+          <h2 class="card-title">{{ ex.title if ex.title is string else "Exercise" }}</h2>
+
+          {% if ex.question %}
+            <p>{{ ex.question }}</p>
+          {% endif %}
+
+          <form class="exercise-form"
+                data-ex-index="{{ ex_idx }}"
+                data-title="{{ ex_title }}"
+                data-correct-answer="{{ (ex.answer|string) if ex.answer is not none else '' }}">
+
+            {% if is_rearrange %}
+              <!-- Drag & Drop UI -->
+              <div class="dd-wrap">
+                <div class="dd-label">Drag words into the correct order:</div>
+
+                <div class="drop-zone" data-zone="drop" aria-label="Drop zone"></div>
+
+                <div class="dd-label" style="margin-top:10px;">Word bank:</div>
+                <div class="word-bank" data-zone="bank" aria-label="Word bank"></div>
+
+                <button type="button" class="mini-btn" onclick="resetRearrange(this)">Reset</button>
+              </div>
+
+              <!-- hidden input so submit logic can read user's assembled sentence -->
+              <input type="hidden" name="dd_answer" value="">
+            {% else %}
+              {% if ex.options %}
+                {% for option in ex.options %}
+                  {% set opt_idx = loop.index %}
+                  {% set radio_name = "answer_" ~ ex_idx %}
+                  {% set opt_id = "ex" ~ ex_idx ~ "_opt" ~ opt_idx %}
+                  <div class="form-check">
+                    <input class="form-check-input"
+                           type="radio"
+                           name="{{ radio_name }}"
+                           value="{{ option }}"
+                           id="{{ opt_id }}">
+                    <label class="form-check-label" for="{{ opt_id }}">{{ option }}</label>
+                  </div>
+                {% endfor %}
+              {% else %}
+                <input type="text" class="form-control" name="text_answer" placeholder="Type your answer...">
+              {% endif %}
+            {% endif %}
+
+            <button type="button" class="btn btn-primary" onclick="checkGenerated(this)">Submit</button>
+            <p class="result-message"></p>
+          </form>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p>No exercises available.</p>
+    {% endif %}
+
+    <script>
+      // ---------- helpers ----------
+      function normalizeSentence(s) {
+        // Нормализация для сравнения:
+        // - trim
+        // - схлопываем пробелы
+        // - убираем пробелы перед знаками пунктуации
+        // - lower
+        return (s || "")
+          .trim()
+          .replace(/\s+/g, " ")
+          .replace(/\s+([.,!?;:])/g, "$1")
+          .toLowerCase();
+      }
+
+      function getUserAnswer(form) {
+        const title = (form.dataset.title || "").toLowerCase();
+
+        // Rearrange: берем из drop-zone
+        if (title === "rearrange the sentence") {
+          const drop = form.querySelector('[data-zone="drop"]');
+          if (!drop) return "";
+          const words = Array.from(drop.querySelectorAll(".chip")).map(x => x.textContent.trim());
+          const assembled = words.join(" ").trim();
+          const hidden = form.querySelector('input[name="dd_answer"]');
+          if (hidden) hidden.value = assembled;
+          return assembled;
+        }
+
+        const selected = form.querySelector("input[type=radio]:checked");
+        if (selected) return (selected.value || "").trim();
+
+        const textInput = form.querySelector("input[type=text]");
+        if (textInput) return (textInput.value || "").trim();
+
+        return "";
+      }
+
+      // ---------- submit check ----------
+      function checkGenerated(button) {
+        const form = button.closest(".exercise-form");
+        const correctRaw = (form.dataset.correctAnswer || "");
+        const correct = normalizeSentence(correctRaw);
+
+        const userRaw = getUserAnswer(form);
+        const user = normalizeSentence(userRaw);
+
+        const resultMessage = form.querySelector(".result-message");
+
+        if (!correct) {
+          resultMessage.textContent = "No correct answer provided for this exercise.";
+          form.style.backgroundColor = "#fff3cd";
+          return;
+        }
+
+        if (!user) {
+          resultMessage.textContent = "Please select / enter an answer.";
+          form.style.backgroundColor = "#fff3cd";
+          return;
+        }
+
+        const isCorrect = user === correct;
+        resultMessage.textContent = isCorrect ? "Correct!" : "Incorrect. Try again.";
+        form.style.backgroundColor = isCorrect ? "#c8e6c9" : "#ffcdd2";
+      }
+
+      // ---------- Drag & Drop wiring ----------
+      function makeChip(word) {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = word;
+        chip.draggable = true;
+
+        chip.addEventListener("dragstart", (e) => {
+          chip.classList.add("dragging");
+          e.dataTransfer.setData("text/plain", word);
+          e.dataTransfer.setData("application/x-chip-id", String(Date.now()));
+          // we'll move the actual element; store reference on window
+          window.__draggedChip = chip;
+        });
+
+        chip.addEventListener("dragend", () => {
+          chip.classList.remove("dragging");
+          window.__draggedChip = null;
+        });
+
+        return chip;
+      }
+
+      function onZoneDragOver(e) {
+        e.preventDefault();
+        e.currentTarget.classList.add("zone-hover");
+      }
+      function onZoneDragLeave(e) {
+        e.currentTarget.classList.remove("zone-hover");
+      }
+      function onZoneDrop(e) {
+        e.preventDefault();
+        e.currentTarget.classList.remove("zone-hover");
+        const chip = window.__draggedChip;
+        if (!chip) return;
+
+        // если дропаем в зону — просто переносим элемент
+        e.currentTarget.appendChild(chip);
+      }
+
+      function initRearrangeForms() {
+        const forms = document.querySelectorAll(".exercise-form");
+        for (const form of forms) {
+          const title = (form.dataset.title || "").toLowerCase();
+          if (title !== "rearrange the sentence") continue;
+
+          const qTextNode = form.closest(".card")?.querySelector("p");
+          const questionText = qTextNode ? qTextNode.textContent : "";
+          const words = questionText.trim().split(/\s+/).filter(Boolean);
+
+          const bank = form.querySelector('[data-zone="bank"]');
+          const drop = form.querySelector('[data-zone="drop"]');
+          if (!bank || !drop) continue;
+
+          // zones handlers
+          for (const zone of [bank, drop]) {
+            zone.addEventListener("dragover", onZoneDragOver);
+            zone.addEventListener("dragleave", onZoneDragLeave);
+            zone.addEventListener("drop", onZoneDrop);
+          }
+
+          // render chips in bank
+          bank.innerHTML = "";
+          drop.innerHTML = "";
+          for (const w of words) bank.appendChild(makeChip(w));
+        }
+      }
+
+      function resetRearrange(btn) {
+        const form = btn.closest(".exercise-form");
+        const bank = form.querySelector('[data-zone="bank"]');
+        const drop = form.querySelector('[data-zone="drop"]');
+        if (!bank || !drop) return;
+
+        // переносим все обратно в банк
+        const chips = Array.from(drop.querySelectorAll(".chip"));
+        for (const chip of chips) bank.appendChild(chip);
+      }
+
+      window.addEventListener("load", () => {
+        initRearrangeForms();
+      });
+    </script>
+  </div>
+</body>
+</html>

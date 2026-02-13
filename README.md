@@ -1,17 +1,64 @@
-# Exercise Generator Web Application
+<h1 align="center">🚀 Exercise Generator</h1>
 
-The Exercise Generator is a web application designed to assist educators, trainers, and content creators in generating a variety of language exercises. This tool leverages natural language processing (NLP) techniques and machine learning models to create exercises that enhance language learning and comprehension.
+<p align="center">
+Веб-сервис для генерации упражнений с поддержкой Telegram-бота, регистрации, баланса и панели администратора.
+</p>
 
-Exercise 1: Choose the Correct Sentence
-In this exercise, you will be presented with multiple sentences. Your task is to carefully read and understand the meaning of each sentence. 
+# Описание
 
-Exercise 2: Choose the Correct Word
-You will encounter a sentence with a missing verb. Your objective is to choose the correct verb from the options provided that appropriately fits into the sentence.
+Exercise Generator — это REST API веб-приложение с интеграцией Telegram-бота, позволяющее пользователям регистрироваться, пополнять баланс, просматривать историю транзакций и генерировать упражнения. Для администраторов реализована отдельная панель для управления пользователями и транзакциями.
 
+# Функционал
 
-Exercise 3: Rearrange the Word
-A word with its letters scrambled will be presented, along with the first letter as a hint. Your challenge is to unscramble the letters and form a proper English word. Guess the unscrambled word from the given options.
+- **Регистрация и аутентификация пользователей**
+- **Пополнение баланса**
+- **Просмотр истории транзакций**
+- **Генерация упражнений**
+- **Интеграция с Telegram-ботом** для быстрого доступа к функционалу сервиса
+- **Панель администратора** для пополнения баланса пользователей и просмотра транзакций
 
+# Технологии
 
-Exercise 4: Rearrange the Sentence
-You will be given a set of words that are arranged randomly and don't form a coherent sentence. Your task is to rearrange these words to create a logical and meaningful sentence. 
+- Python
+- FastAPI
+- PostgreSQL
+- RabbitMQ
+- Docker
+- Telegram Bot API
+
+# Установка и запуск
+
+1. **Клонировать репозиторий**
+   ```sh
+   git clone https://git.lab.karpov.courses/ljudmila-rybalko-mrw6364/ml_service.git
+   cd gen_ex
+   ```
+2. **Создать файл `.env`** с переменными окружения (см. раздел ниже).
+
+3. **Запуск в Docker**
+   ```sh
+   docker compose up --build
+   ```
+   - API: [http://localhost:8080/docs](http://localhost:8080/docs)
+   - Личный кабинет: [http://localhost:8080](http://localhost:8080)
+
+4. **Запуск локально**
+   (Опционально, инструкции по локальному запуску зависят от вашей среды и не приведены здесь.)
+
+# Переменные окружения
+
+Создайте файл `.env` в корне проекта со следующими переменными:
+
+```env
+POSTGRES_PASSWORD=        # Пароль для подключения к PostgreSQL
+POSTGRES_DB=              # Название базы данных PostgreSQL
+POSTGRES_USER=            # Имя пользователя PostgreSQL
+POSTGRES_PORT=            # Порт PostgreSQL (обычно 5432)
+POSTGRES_HOST=database_pg # Имя хоста для базы данных (по умолчанию 'database_pg' для Docker)
+RABBITMQ_USER=            # Имя пользователя для RabbitMQ
+RABBITMQ_PASS=            # Пароль для RabbitMQ
+RABBITMQ_QUEUE=generate_tasks # Название очереди RabbitMQ для задач генерации упражнений
+TELEGRAM_BOT_TOKEN=       # Токен вашего Telegram-бота
+TELEGRAM_BOT_API=         # URL для Telegram Bot API (если используется кастомный эндпоинт)
+SECRET_TOKEN_KEY=         # Секретный ключ для подписи токенов доступа
+```

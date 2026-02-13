@@ -1,0 +1,26 @@
+# Кеш
+__pycache__/
+*.pyc
+.qodo/
+
+# Секреты
+.env
+
+# Docker volumes
+postgres_data/
+rabbitmq_data/
+
+# системные файлы
+.vscode/
+.DS_Store
+.idea/
+.ipynb_checkpoints/
+
+# Git
+.git/
+.gitignore
+
+# Установленные модели
+app/gensim_data/
+app/stanza_data/
+app/nltk_data/

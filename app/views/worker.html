@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Генерация упражнений</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Inter','Segoe UI','Helvetica Neue',sans-serif; }
+    body { display: flex; justify-content: center; align-items: center; min-height: 100vh; background: #f9f9f9; color: #333; padding: 24px; }
+    .container {
+      background: rgba(255,255,255,0.8);
+      padding: 35px;
+      border-radius: 12px;
+      backdrop-filter: blur(15px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      max-width: 650px;
+      width: 100%;
+      text-align: center;
+    }
+    .spinner {
+      margin: 26px auto;
+      width: 60px;
+      height: 60px;
+      border: 6px solid #f3f3f3;
+      border-top: 6px solid #3498db;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .content { text-align: center; }
+    p { font-size: 16px; color: #555; margin-top: 10px; line-height: 1.4; }
+    .muted { font-size: 13px; opacity: 0.7; margin-top: 8px; }
+    .error { color: #7a1b24; background: rgba(220,53,69,0.10); border: 1px solid rgba(220,53,69,0.25); padding: 12px; border-radius: 10px; margin-top: 16px; text-align: left; }
+    .status { font-size: 14px; margin-top: 10px; opacity: 0.75; }
+  </style>
+
+  <script>
+    const taskId = "{{ task_id }}";
+
+    function setText(selector, text) {
+      const node = document.querySelector(selector);
+      if (node) node.textContent = text;
+    }
+
+    function showError(message) {
+      const content = document.querySelector(".content");
+      if (!content) return;
+
+      // безопасно: вставляем ошибку как textContent
+      content.innerHTML = "";
+      const h = document.createElement("h2");
+      h.textContent = "Ошибка";
+      const p = document.createElement("p");
+      p.textContent = "Не удалось сгенерировать упражнения.";
+      const box = document.createElement("div");
+      box.className = "error";
+      box.textContent = message || "Неизвестная ошибка";
+
+      content.appendChild(h);
+      content.appendChild(p);
+      content.appendChild(box);
+    }
+
+    async function checkStatus() {
+      try {
+        const response = await fetch(`/tasks/${taskId}`, {
+          headers: { "X-Requested-With": "XMLHttpRequest" },
+          cache: "no-store"
+        });
+
+        if (!response.ok) {
+          // например 401, 500, 502
+          setText(".status", `Ошибка статуса: HTTP ${response.status}. Повторяем...`);
+          setTimeout(checkStatus, 2000);
+          return;
+        }
+
+        const data = await response.json();
+
+        // fail
+        if (data.status === "fail") {
+          showError(data.error || "Неизвестная ошибка");
+          return;
+        }
+
+        // готово: ориентируемся и на ready, и на status
+        if (data.ready === true || data.status === "done") {
+          window.location.href = `/tasks/${taskId}`;
+          return;
+        }
+
+        // pending/running/other
+        setText(".status", `Статус: ${data.status || "pending"}`);
+        setTimeout(checkStatus, 1500);
+
+      } catch (e) {
+        setText(".status", "Ошибка сети. Повторяем...");
+        setTimeout(checkStatus, 2000);
+      }
+    }
+
+    window.addEventListener("load", () => checkStatus());
+  </script>
+</head>
+
+<body>
+  <div class="container">
+    <div class="content">
+      <h2>Генерация упражнений</h2>
+      <div class="spinner"></div>
+      <p>Пожалуйста, подождите. Мы собираем данные и генерируем упражнения для задачи:</p>
+      <div class="muted">{{ task_id }}</div>
+      <div class="status">Статус: pending</div>
+    </div>
+  </div>
+</body>
+</html>
